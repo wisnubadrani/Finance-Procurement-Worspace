@@ -12106,5 +12106,68 @@ ${baris}
     document.addEventListener('keydown', e => { if (e.key === 'Escape') msTutup(); });
     window.addEventListener('resize', msTutup);
 </script>
+<style id="mobile-ui">
+@media screen and (max-width: 768px) {
+  body.h-screen { height: 100dvh; }
+  /* 16px mencegah iPhone zoom otomatis saat mengetik */
+  input:not([type=checkbox]):not([type=radio]), select, textarea { font-size: 16px !important; }
+  input:not([type=checkbox]):not([type=radio]), select { min-height: 44px; }
+  main { padding: 12px 12px calc(24px + env(safe-area-inset-bottom)) !important; min-width: 0; }
+  /* Menu samping menjadi laci di atas konten */
+  #appSidebar { position: absolute; top: 0; bottom: 0; left: 0; z-index: 40; overflow-y: auto; }
+  #appSidebar.w-64 { box-shadow: 0 0 0 100vmax rgba(0,0,0,.45); clip-path: inset(0 -100vmax 0 0); }
+  #appSidebar a, #appSidebar nav button { min-height: 44px; }
+  /* Form dan detail memakai layar penuh */
+  [id^="modal"] { padding: 0 !important; align-items: flex-end !important; }
+  [id^="modal"] > div { width: 100% !important; max-width: 100% !important; max-height: 94dvh !important; border-radius: 16px 16px 0 0 !important; overflow-y: auto; }
+  [id^="modal"] .grid.grid-cols-2, [id^="modal"] .grid.grid-cols-3 { grid-template-columns: minmax(0,1fr) !important; }
+  /* Tabel isian tetap bisa digeser */
+  table:not(.m-cards) { display: block; overflow-x: auto; max-width: 100%; }
+  /* Tabel daftar menjadi kartu */
+  table.m-cards, table.m-cards > tbody { display: block; width: 100%; min-width: 0 !important; }
+  table.m-cards > thead { display: none; }
+  table.m-cards > tbody > tr:not(.hidden) { display: block; border: 1px solid #e5e7eb; border-radius: 12px; margin-bottom: 10px; padding: 6px 0; background: #fff; }
+  table.m-cards > tbody > tr > td:not(.hidden) { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 4px 12px; width: auto !important; min-width: 0 !important; padding: 6px 12px !important; border: 0 !important; text-align: right; white-space: normal !important; overflow-wrap: anywhere; }
+  table.m-cards > tbody > tr > td[data-label]::before { content: attr(data-label); color: #6b7280; font-size: 12px; text-align: left; }
+  table.m-cards > tbody > tr > td[colspan] { justify-content: center; text-align: center; }
+  table.m-cards td button { min-width: 40px; min-height: 40px; }
+}
+</style>
+<script>
+(function () {
+  const hp = window.matchMedia('(max-width: 768px)');
+  const side = document.getElementById('appSidebar');
+  const tutupMenu = () => { if (hp.matches && side && side.classList.contains('w-64')) toggleSidebar(); };
+  tutupMenu();
+  // Tutup menu setelah memilih halaman, atau saat mengetuk area gelap
+  document.addEventListener('click', e => {
+    if (!hp.matches || !side) return;
+    const item = e.target.closest('#appSidebar a, #appSidebar nav button');
+    if (item) { if (item.id !== 'btnBaru' && !/toggle/i.test(item.getAttribute('onclick') || '')) setTimeout(tutupMenu, 0); }
+    else if (e.target === side) tutupMenu();
+    else if (e.target.closest('main')) tutupMenu();
+  });
+  // Beri label kolom pada tiap sel supaya tabel bisa tampil sebagai kartu
+  function tandai() {
+    document.querySelectorAll('main table, [id^="modalDetail"] table').forEach(t => {
+      const kepala = t.tHead;
+      if (!kepala || kepala.rows.length !== 1 || kepala.rows[0].cells.length < 3 || !t.tBodies[0]) return;
+      if (t.tBodies[0].querySelector('input:not([type=checkbox]), select, textarea')) return;
+      const label = Array.from(kepala.rows[0].cells, c => {
+        const salin = c.cloneNode(true);
+        salin.querySelectorAll('.material-symbols-outlined, input, select, button.ms-btn').forEach(x => x.remove());
+        return salin.textContent.trim();
+      });
+      t.classList.add('m-cards');
+      Array.from(t.tBodies[0].rows).forEach(r => Array.from(r.cells).forEach((td, i) => {
+        if (td.colSpan === 1 && label[i]) td.setAttribute('data-label', label[i]);
+      }));
+    });
+  }
+  let jeda;
+  new MutationObserver(() => { clearTimeout(jeda); jeda = setTimeout(tandai, 80); }).observe(document.body, { childList: true, subtree: true });
+  tandai();
+})();
+</script>
 </body>
 </html>
