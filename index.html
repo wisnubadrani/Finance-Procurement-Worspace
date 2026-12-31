@@ -7936,15 +7936,23 @@ var qrcode = function() {
             closeModal('modalFormPengadaan'); 
             
             if (typeof google !== 'undefined' && google.script) {
+                const total = items.reduce((t, i) => t + (parseFloat(i.qty) || 0) * (parseFloat(i.harga) || 0), 0);
+                const sementara = ['Menyimpan…', pengaju, JSON.stringify(items), '', '', '', 'Draft Pengadaan', '', total, 0, 0, total, payload.jenisPengadaan, new Date().toISOString().slice(0, 10)];
+                globalMasterData.dataPengadaan.push(sementara);
+                renderPengadaanTable();
+                const buang = () => { globalMasterData.dataPengadaan = globalMasterData.dataPengadaan.filter(r => r !== sementara); renderPengadaanTable(); };
                 gsRun().withSuccessHandler(res => {
+                    buang();
                     if(res.success) {
+                        gsRun().withFailureHandler(e => console.warn(e)).notifPengadaan(res.rows[0][0]);
                         showToast("Ajuan pengadaan berhasil disimpan!");
                         res.rows.forEach(r => globalMasterData.dataPengadaan.push(r));
                         renderPengadaanTable();
                     } else {
                         showToast((res && res.message) || "Gagal menyimpan pengadaan.", true);
                     }
-                }).submitPengadaan(payload);
+                }).withFailureHandler(err => { buang(); showToast('Gagal menyimpan pengadaan: ' + err.message, true); })
+                .submitPengadaan(payload);
             }
         }
 
@@ -8474,15 +8482,15 @@ var qrcode = function() {
             };
             if (typeof google !== 'undefined' && google.script) {
                 const btn = document.getElementById('btnKirimBarang');
-                if (btn) btn.disabled = true;
+                if (btn) { if (btn.disabled) return; btn.disabled = true; btn.innerHTML = '<span class="putar"></span> Mengirim…'; }
                 gsRun()
                     .withSuccessHandler(res => {
-                        if (btn) btn.disabled = false;
+                        if (btn) { btn.disabled = false; btn.textContent = 'Kirim Barang'; }
                         if (res && res.success) applyLocal();
                         else { closeModal('modalKirimBarang'); showToast((res && res.message) || "Gagal mengirim barang.", true); }
                     })
                     .withFailureHandler(err => {
-                        if (btn) btn.disabled = false;
+                        if (btn) { btn.disabled = false; btn.textContent = 'Kirim Barang'; }
                         showToast("Gagal mengirim barang: " + (err && err.message ? err.message : err), true);
                     })
                     .kirimBarangPengadaan(id);
@@ -10864,8 +10872,11 @@ var qrcode = function() {
             if (row && row[10] !== 'Draft Ajuan') { showToast(row[10] === 'Batal' ? `Ajuan ${row[0]} sudah dibatalkan.` : `Ajuan ${row[0]} sudah diterima (status: ${payStatusLabel(row[10])}).`, true); selesai(); return; }
             scanSibuk = true;
             if (typeof google !== 'undefined' && google.script) {
-                gsRun().withSuccessHandler(res => { if (res && res.success) terima(res.tglTerima); else showToast((res && res.message) || 'Gagal menerima ajuan.', true); selesai(); })
-                    .withFailureHandler(err => { showToast('Gagal: ' + (err && err.message ? err.message : err), true); selesai(); })
+                const lama = row ? [row[2], row[10]] : null;
+                if (row) { terima(gudangToday()); selesai(); }
+                const batal = pesan => { if (lama) { row[2] = lama[0]; row[10] = lama[1]; renderTable(); } showToast(pesan, true); if (!lama) selesai(); };
+                gsRun().withSuccessHandler(res => { if (res && res.success) { if (!lama) { terima(res.tglTerima); selesai(); } } else batal(kode + ': ' + ((res && res.message) || 'Gagal menerima ajuan.')); })
+                    .withFailureHandler(err => batal(kode + ' gagal diterima: ' + (err && err.message ? err.message : err)))
                     .terimaAjuan(kode);
             } else { if (row) terima(gudangToday()); else showToast(`ID Ajuan "${kode}" tidak ditemukan.`, true); selesai(); }
         }
@@ -12105,6 +12116,55 @@ ${baris}
     document.addEventListener('click', e => { if (!e.target.closest('.ms-panel')) msTutup(); });
     document.addEventListener('keydown', e => { if (e.key === 'Escape') msTutup(); });
     window.addEventListener('resize', msTutup);
+</script>
+<style>.putar{display:inline-block;width:14px;height:14px;margin-right:6px;vertical-align:-2px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:putar .7s linear infinite}@keyframes putar{to{transform:rotate(360deg)}}</style>
+<script>
+(function () {
+  const nav = document.getElementById('navPengadaan');
+  nav.insertAdjacentHTML('afterend', '<a href="#" id="navKatalog" class="flex items-center gap-3 pl-12 pr-4 py-2 rounded-r-full text-sm text-white/80 hover:bg-white/10 font-medium">Katalog Barang</a>');
+  const menu = document.getElementById('navKatalog');
+  document.querySelector('main').insertAdjacentHTML('beforeend', '<div id="katalogView" class="hidden"><h2 class="text-2xl text-gray-800 mb-4">Katalog Barang</h2><input id="cariKatalog" class="g-input text-sm mb-3 max-w-sm" placeholder="Cari nama, spesifikasi, atau kategori"><div class="bg-white border border-gray-200 rounded-xl overflow-x-auto"><table class="w-full text-left text-sm"><thead><tr class="border-b text-gray-500"><th class="p-3">Nama Barang</th><th class="p-3">Spesifikasi</th><th class="p-3">Kategori</th><th class="p-3">Harga Terakhir</th><th class="p-3">Rentang Harga</th></tr></thead><tbody id="isiKatalog"></tbody></table></div></div>');
+  const view = document.getElementById('katalogView'), cari = document.getElementById('cariKatalog');
+  const kecil = v => String(v || '').trim().toLowerCase();
+  const rp = n => 'Rp ' + Number(n).toLocaleString('id-ID');
+  const aman = v => String(v || '-').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+  // Format master barang: array [ID, Kategori, Nama, Spesifikasi] atau objek
+  const baca = m => Array.isArray(m) ? { kategori: m[1], nama: m[2], spek: m[3] } : { kategori: m.kategori, nama: m.nama || m.namaBarang, spek: m.spek || m.spesifikasi };
+  function render() {
+    const harga = [];
+    (globalMasterData.dataPengadaan || []).forEach(r => {
+      if (/batal|tolak/i.test(r[6])) return;
+      let items = [];
+      try { items = JSON.parse(r[2]) || []; } catch (e) { return; }
+      items.forEach(i => { if (Number(i.harga) > 0) harga.push({ nama: kecil(i.namaBarang), spek: kecil(i.spesifikasi), harga: Number(i.harga), tgl: new Date(r[13] || 0).getTime() || 0 }); });
+    });
+    const q = kecil(cari.value);
+    const baris = (globalMasterData.masterBarang || []).map(baca)
+      .filter(b => b.nama && kecil([b.nama, b.spek, b.kategori].join(' ')).includes(q))
+      .map(b => {
+        const cocok = harga.filter(h => h.nama === kecil(b.nama) && (!kecil(b.spek) || h.spek === kecil(b.spek))).sort((x, y) => x.tgl - y.tgl);
+        const angka = cocok.map(c => c.harga);
+        const sel = [b.nama, b.spek, b.kategori].map(aman);
+        sel.push(angka.length ? rp(angka[angka.length - 1]) : 'Belum ada harga');
+        sel.push(angka.length ? rp(Math.min(...angka)) + ' – ' + rp(Math.max(...angka)) : '-');
+        return '<tr class="border-b border-gray-100">' + sel.map(s => '<td class="p-3">' + s + '</td>').join('') + '</tr>';
+      });
+    document.getElementById('isiKatalog').innerHTML = baris.join('') || '<tr><td colspan="5" class="p-4 text-center text-gray-500">Belum ada barang.</td></tr>';
+  }
+  cari.addEventListener('input', render);
+  const asli = window.showView;
+  window.showView = function (id) { view.classList.add('hidden'); return asli.apply(this, arguments); };
+  menu.addEventListener('click', e => {
+    e.preventDefault();
+    if (currentUser && !canView('pengadaanView')) return showToast('Anda tidak memiliki akses ke menu ini.', true);
+    showView('pengadaanView');
+    document.getElementById('pengadaanView').classList.add('hidden');
+    view.classList.remove('hidden');
+    render();
+  });
+  // Sembunyikan submenu bila menu Pengadaan tidak tersedia untuk role ini
+  new MutationObserver(() => { menu.style.display = nav.classList.contains('hidden') || nav.style.display === 'none' ? 'none' : ''; }).observe(nav, { attributes: true });
+})();
 </script>
 <style id="mobile-ui">
 @media screen and (max-width: 768px) {
