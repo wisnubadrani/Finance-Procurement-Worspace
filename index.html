@@ -12120,50 +12120,72 @@ ${baris}
 <style>.putar{display:inline-block;width:14px;height:14px;margin-right:6px;vertical-align:-2px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:putar .7s linear infinite}@keyframes putar{to{transform:rotate(360deg)}}</style>
 <script>
 (function () {
-  const nav = document.getElementById('navPengadaan');
-  nav.insertAdjacentHTML('afterend', '<a href="#" id="navKatalog" class="flex items-center gap-3 pl-12 pr-4 py-2 rounded-r-full text-sm text-white/80 hover:bg-white/10 font-medium">Katalog Barang</a>');
-  const menu = document.getElementById('navKatalog');
-  document.querySelector('main').insertAdjacentHTML('beforeend', '<div id="katalogView" class="hidden"><h2 class="text-2xl text-gray-800 mb-4">Katalog Barang</h2><input id="cariKatalog" class="g-input text-sm mb-3 max-w-sm" placeholder="Cari nama, spesifikasi, atau kategori"><div class="bg-white border border-gray-200 rounded-xl overflow-x-auto"><table class="w-full text-left text-sm"><thead><tr class="border-b text-gray-500"><th class="p-3">Nama Barang</th><th class="p-3">Spesifikasi</th><th class="p-3">Kategori</th><th class="p-3">Harga Terakhir</th><th class="p-3">Rentang Harga</th></tr></thead><tbody id="isiKatalog"></tbody></table></div></div>');
-  const view = document.getElementById('katalogView'), cari = document.getElementById('cariKatalog');
+  const kartu = document.querySelector('#pengadaanView .pgd-cards');
+  kartu.insertAdjacentHTML('beforebegin', '<div style="display:flex;justify-content:flex-end;margin-bottom:8px"><button type="button" id="btnKatalog" class="btn-primary">Katalog Barang</button></div>');
+  document.querySelector('main').insertAdjacentHTML('beforeend', '<div id="katalogView" class="hidden"><div class="flex flex-wrap items-center justify-between gap-3 mb-4"><h2 class="text-2xl text-gray-800">Katalog Barang</h2><button type="button" id="kembaliKatalog" class="btn-primary">Kembali ke Pengadaan</button></div><div class="flex flex-wrap gap-3 mb-3"><input id="cariKatalog" class="g-input text-sm max-w-sm" placeholder="Cari nama, spesifikasi, atau kategori"><select id="filterKatalog" class="g-input text-sm max-w-sm" aria-label="Filter harga"><option value="">Semua barang</option><option value="ada">Ada harga</option><option value="kosong">Belum ada harga</option></select></div><div class="bg-white border border-gray-200 rounded-xl overflow-x-auto"><table class="w-full text-left text-sm"><thead><tr class="border-b text-gray-500"><th class="p-3">Nama Barang</th><th class="p-3">Spesifikasi</th><th class="p-3">Satuan</th><th class="p-3">Kategori</th><th class="p-3">Harga Terakhir</th><th class="p-3">Rentang Harga</th></tr></thead><tbody id="isiKatalog"></tbody></table></div></div>');
+  const view = document.getElementById('katalogView'), cari = document.getElementById('cariKatalog'), filter = document.getElementById('filterKatalog');
   const kecil = v => String(v || '').trim().toLowerCase();
   const rp = n => 'Rp ' + Number(n).toLocaleString('id-ID');
   const aman = v => String(v || '-').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
-  // Format master barang: array [ID, Kategori, Nama, Spesifikasi] atau objek
   const baca = m => Array.isArray(m) ? { kategori: m[1], nama: m[2], spek: m[3] } : { kategori: m.kategori, nama: m.nama || m.namaBarang, spek: m.spek || m.spesifikasi };
-  function render() {
-    const harga = [];
+  function riwayat() {
+    const hasil = [];
     (globalMasterData.dataPengadaan || []).forEach(r => {
       if (/batal|tolak/i.test(r[6])) return;
       let items = [];
       try { items = JSON.parse(r[2]) || []; } catch (e) { return; }
-      items.forEach(i => { if (Number(i.harga) > 0) harga.push({ nama: kecil(i.namaBarang), spek: kecil(i.spesifikasi), harga: Number(i.harga), tgl: new Date(r[13] || 0).getTime() || 0 }); });
+      items.forEach(i => hasil.push({ nama: kecil(i.namaBarang), spek: kecil(i.spesifikasi), satuan: String(i.satuan || '').trim(), harga: Number(i.harga) || 0, tgl: new Date(r[13] || 0).getTime() || 0 }));
     });
+    return hasil.sort((x, y) => x.tgl - y.tgl);
+  }
+  const sama = (h, nama, spek) => h.nama === kecil(nama) && (!kecil(spek) || h.spek === kecil(spek));
+  // Form input pengadaan: lengkapi spesifikasi dan satuan setelah nama barang dipilih
+  document.addEventListener('change', e => {
+    const isNama = e.target.classList.contains('item-nama');
+    const row = e.target.closest('#pengadaanItemsBody .item-row');
+    if (!row || !(isNama || e.target.classList.contains('item-spek'))) return;
+    const nama = row.querySelector('.item-nama').value, spek = row.querySelector('.item-spek');
+    if (isNama && !spek.value) {
+      const pilihan = [...new Set((globalMasterData.masterBarang || []).map(baca).filter(b => kecil(b.nama) === kecil(nama) && b.spek).map(b => b.spek))];
+      if (pilihan.length === 1) { spek.value = pilihan[0]; spek.dispatchEvent(new Event('change', { bubbles: true })); return; }
+      if (pilihan.length > 1) return; // tunggu spesifikasi dipilih
+    }
+    const cocok = riwayat().filter(h => h.satuan && sama(h, nama, spek.value)).pop();
+    if (!cocok) return;
+    const select = row.querySelector('.item-satuan');
+    const opsi = Array.from(select.options).find(o => kecil(o.value) === kecil(cocok.satuan));
+    if (opsi) select.value = opsi.value;
+  });
+  function render() {
+    const harga = riwayat().filter(h => h.harga > 0);
     const q = kecil(cari.value);
     const baris = (globalMasterData.masterBarang || []).map(baca)
       .filter(b => b.nama && kecil([b.nama, b.spek, b.kategori].join(' ')).includes(q))
       .map(b => {
-        const cocok = harga.filter(h => h.nama === kecil(b.nama) && (!kecil(b.spek) || h.spek === kecil(b.spek))).sort((x, y) => x.tgl - y.tgl);
-        const angka = cocok.map(c => c.harga);
-        const sel = [b.nama, b.spek, b.kategori].map(aman);
-        sel.push(angka.length ? rp(angka[angka.length - 1]) : 'Belum ada harga');
-        sel.push(angka.length ? rp(Math.min(...angka)) + ' – ' + rp(Math.max(...angka)) : '-');
-        return '<tr class="border-b border-gray-100">' + sel.map(s => '<td class="p-3">' + s + '</td>').join('') + '</tr>';
+        const cocok = harga.filter(h => sama(h, b.nama, b.spek));
+        if ((filter.value === 'ada' && !cocok.length) || (filter.value === 'kosong' && cocok.length)) return '';
+        const daftar = cocok.length ? [...new Set(cocok.map(c => kecil(c.satuan)))] : [null];
+        return daftar.map(s => {
+          const milik = cocok.filter(c => kecil(c.satuan) === s), angka = milik.map(c => c.harga);
+          const sel = [b.nama, b.spek, milik.length ? milik[milik.length - 1].satuan : '', b.kategori].map(aman);
+          sel.push(angka.length ? rp(angka[angka.length - 1]) : 'Belum ada harga');
+          sel.push(angka.length ? rp(Math.min(...angka)) + ' – ' + rp(Math.max(...angka)) : '-');
+          return '<tr class="border-b border-gray-100">' + sel.map(v => '<td class="p-3">' + v + '</td>').join('') + '</tr>';
+        }).join('');
       });
-    document.getElementById('isiKatalog').innerHTML = baris.join('') || '<tr><td colspan="5" class="p-4 text-center text-gray-500">Belum ada barang.</td></tr>';
+    document.getElementById('isiKatalog').innerHTML = baris.join('') || '<tr><td colspan="6" class="p-4 text-center text-gray-500">Tidak ada barang.</td></tr>';
   }
   cari.addEventListener('input', render);
+  filter.addEventListener('change', render);
   const asli = window.showView;
   window.showView = function (id) { view.classList.add('hidden'); return asli.apply(this, arguments); };
-  menu.addEventListener('click', e => {
-    e.preventDefault();
-    if (currentUser && !canView('pengadaanView')) return showToast('Anda tidak memiliki akses ke menu ini.', true);
+  document.getElementById('kembaliKatalog').addEventListener('click', () => showView('pengadaanView'));
+  document.getElementById('btnKatalog').addEventListener('click', () => {
     showView('pengadaanView');
     document.getElementById('pengadaanView').classList.add('hidden');
     view.classList.remove('hidden');
     render();
   });
-  // Sembunyikan submenu bila menu Pengadaan tidak tersedia untuk role ini
-  new MutationObserver(() => { menu.style.display = nav.classList.contains('hidden') || nav.style.display === 'none' ? 'none' : ''; }).observe(nav, { attributes: true });
 })();
 </script>
 <style id="mobile-ui">
