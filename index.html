@@ -4934,7 +4934,7 @@ var qrcode = function() {
                 <input type="hidden" id="akunId">
                 <div><label class="g-label">Username</label><input type="text" id="akunUsername" class="g-input" required minlength="3" maxlength="40" pattern="[A-Za-z0-9._@\-]+" title="Tanpa spasi" autocomplete="off"></div>
                 <div><label class="g-label">Password</label><input type="password" id="akunPassword" class="g-input" minlength="8" autocomplete="new-password"><p class="text-xs text-gray-400 mt-1" id="akunPwInfo"></p></div>
-                <div><label class="g-label">Role</label><select id="akunRole" class="g-input" required><option value="">Pilih role</option><option value="SUPER_ADMIN">Super Admin</option><option value="USER_DEPT">User Departemen</option><option value="ADMIN_GUDANG">Admin Gudang</option></select></div>
+                <div><label class="g-label">Role</label><select id="akunRole" class="g-input" required><option value="">Pilih role</option><option value="SUPER_ADMIN">Super Admin</option><option value="USER_DEPT">User Departemen</option><option value="ADMIN_GUDANG">Admin Gudang</option><option value="FINANCE_DEPT">Finance Departemen</option></select></div>
                 <div><label class="g-label">Nama Tampilan</label><input type="text" id="akunNama" class="g-input" maxlength="80"></div>
                 <div><label class="g-label">Jabatan</label><input type="text" id="akunJabatan" class="g-input" maxlength="80"></div>
                 <div class="flex justify-end gap-2"><button type="button" class="btn-secondary" onclick="tutupFormAkun()">Batal</button><button type="submit" class="btn-primary">Simpan</button></div>
@@ -6037,11 +6037,12 @@ var qrcode = function() {
         // selama sesi masih berlaku. Semua pemanggilan server melalui gsRun() -> apiCall(token, nama, args),
         // dan server yang memeriksa role. Pembatasan menu di sini hanya untuk kenyamanan tampilan.
         const AUTH_KEY = 'rpw_session_v1';
-        const ROLE_LABELS = { SUPER_ADMIN: 'Super Admin', USER_DEPT: 'User Departemen', ADMIN_GUDANG: 'Admin Gudang' };
+        const ROLE_LABELS = { SUPER_ADMIN: 'Super Admin', USER_DEPT: 'User Departemen', ADMIN_GUDANG: 'Admin Gudang', FINANCE_DEPT: 'Finance Departemen' };
         const ROLE_VIEWS = {
             SUPER_ADMIN: ['dashboardView', 'pengadaanView', 'proyekView', 'gudangView', 'masterDataView'],
             USER_DEPT: ['pengadaanView', 'dashboardView'],
-            ADMIN_GUDANG: ['pengadaanView', 'gudangView']
+            ADMIN_GUDANG: ['pengadaanView', 'gudangView'],
+            FINANCE_DEPT: ['dashboardView']
         };
         // Akun contoh untuk pratinjau lokal (tanpa Apps Script). Tidak dipakai di aplikasi yang sudah di-deploy.
         const DEMO_ACCOUNTS = {
@@ -6187,13 +6188,14 @@ var qrcode = function() {
         function applyRoleUI() {
             const views = ROLE_VIEWS[currentUser.role] || [];
             // kotak scan / kamera hanya untuk Super Admin
-            document.querySelectorAll('.scan-wrap').forEach(el => { el.style.display = currentUser.role === 'SUPER_ADMIN' ? '' : 'none'; });
+            document.querySelectorAll('.scan-wrap').forEach(el => { el.style.display = ['SUPER_ADMIN', 'FINANCE_DEPT'].includes(currentUser.role) ? '' : 'none'; });
             const vis = (el, ok) => { if (el) el.style.display = ok ? '' : 'none'; }; // style (bukan class) agar tidak tertimpa showView
             vis(document.getElementById('navDashboard'), views.includes('dashboardView'));
             vis(document.getElementById('navPengadaan'), views.includes('pengadaanView'));
             vis(document.getElementById('navProyek').parentElement, views.includes('proyekView'));
             vis(document.getElementById('navGudang').parentElement, views.includes('gudangView'));
             vis(document.getElementById('navMaster').parentElement, views.includes('masterDataView'));
+            vis(document.querySelector('button[onclick="openModalFormAwal()"]'), currentUser.role !== 'FINANCE_DEPT');
             document.getElementById('headerUser').classList.remove('hidden');
             document.getElementById('headerUser').classList.add('flex');
             document.getElementById('btnLogout').classList.remove('hidden');
@@ -6207,7 +6209,7 @@ var qrcode = function() {
             preloadLibsIdle();
             document.getElementById('loginScreen').classList.add('hidden');
             applyRoleUI();
-            showView(isSuperAdmin() ? 'dashboardView' : 'pengadaanView');
+            showView(canView('dashboardView') && currentUser.role !== 'USER_DEPT' ? 'dashboardView' : 'pengadaanView');
             const cached = hasServer() ? loadDataCache() : null;
             if (cached) { lastDataSig = JSON.stringify(cached); applyLoadedData(cached); loadDataFromSheet(false); }   // tampil instan, perbarui di latar belakang
             else loadDataFromSheet(true);
@@ -10686,83 +10688,48 @@ var qrcode = function() {
             }).join('');
 
             let nomorPO = formatNomorPO(idPr);
-
+            const t = v => String(v == null || v === '' ? '-' : v).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+            const kotak = 'border:1px solid #BFCABC;border-radius:8px;padding:14px 16px;margin-bottom:14px;';
+            const label = 'font-size:11px;color:#55624f;margin:0 0 3px;';
+            const th = 'padding:9px 8px;font-size:11px;color:#40493d;border-bottom:1px solid #BFCABC;';
+            const td = 'padding:10px 8px;font-size:12px;border-bottom:1px solid #e3e8df;vertical-align:top;';
+            const ringkas = (n, v, tebal) => `<div style="display:flex;justify-content:space-between;gap:24px;padding:4px 0;${tebal ? 'border-top:1px solid #BFCABC;margin-top:4px;padding-top:9px;font-size:15px;font-weight:700;color:#287E3E;' : 'font-size:12px;'}"><span>${n}</span><span>${v}</span></div>`;
+            const baris = items.map((it, i) => {
+                const c = calcItemTotal(it), hrg = Number(it.harga) || 0;
+                const pajak = [Number(it.ppn) ? 'PPN ' + Number(it.ppn) + '%' : '', Number(it.pph) ? 'PPh ' + Number(it.pph) + '%' : ''].filter(Boolean).join(' · ');
+                return `<tr><td style="${td}">${i + 1}</td><td style="${td}"><b>${t(it.namaBarang)}</b><br><span style="color:#55624f;font-size:11px;">${t(it.spesifikasi)}${pajak ? ' · ' + pajak : ''}</span></td><td style="${td}text-align:right;">${t(it.qty)}</td><td style="${td}">${t(it.satuan || 'Pcs')}</td><td style="${td}text-align:right;">${adaNilai(hrg) ? formatRupiah(hrg) : '(TBA)'}</td><td style="${td}text-align:right;">${adaNilai(c.sub) ? formatRupiah(c.sub) : '(TBA)'}</td></tr>`;
+            }).join('');
             let html = `
-                <div style="max-width: 800px; margin: 0 auto; padding: 20px; font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif; color: #333;">
-                    
-                    <!-- HEADER SECTION -->
-                    <div style="display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #eee; padding-bottom: 20px; margin-bottom: 20px;">
-                        <!-- Kiri: Logo & Info Perusahaan -->
-                        <div style="display: flex; align-items: center; gap: 15px;">
-                            <img src="https://lh3.googleusercontent.com/d/1yEvv3trD3gZ_0nug3EPipWjKjAW7YZmr" alt="Logo" style="height: 30px; width: auto; object-fit: contain; flex-shrink: 0;" onerror="this.style.display='none';">
-                            <div>
-                                <h2 style="margin: 0; font-size: 20px; font-weight: 600; color: #1f2937;">PT. Global Yimi Cargo</h2>
-                                <p style="margin: 5px 0 0 0; color: #666; font-size: 14px;">Landmark Pluit Tower Blok B9 LT.11</p>
-                                <p style="margin: 3px 0 0 0; color: #666; font-size: 14px;">Jl. Pluit Penjaringan,</p>
-                                <p style="margin: 3px 0 0 0; color: #666; font-size: 14px;">Kota Adm. Jakarta Utara</p>
-                                <p style="margin: 3px 0 0 0; color: #666; font-size: 14px;">DKI Jakarta 14450</p>
-                            </div>
-                        </div>
-
-                        <!-- Kanan: Info Purchase Order -->
-                        <div style="text-align: right;">
-                            <h1 style="margin: 0 0 5px 0; font-size: 28px; color: #222;">PURCHASE ORDER</h1>
-                            <p style="margin: 0 0 3px 0; color: #666; font-size: 14px;">Nomor PO: <b style="color: #333;">${nomorPO}</b></p>
-                            <p style="margin: 0; color: #666; font-size: 14px;">Tanggal: ${new Date().toLocaleDateString('id-ID')}</p>
+                <div style="max-width:800px;margin:0 auto;padding:16px;font-family:Helvetica,Arial,sans-serif;color:#181d17;-webkit-print-color-adjust:exact;print-color-adjust:exact;">
+                    <div style="display:flex;justify-content:space-between;gap:16px;align-items:flex-start;margin-bottom:16px;">
+                        <div>
+                            <img src="https://lh3.googleusercontent.com/d/1yEvv3trD3gZ_0nug3EPipWjKjAW7YZmr" alt="" style="height:30px;margin-bottom:8px;" onerror="this.style.display='none';">
+                            <h1 style="margin:0 0 6px;font-size:21px;">Pesanan Pembelian (Purchase Order)</h1>
+                            <p style="margin:0;font-size:12px;">No. PO: <b>${t(nomorPO)}</b> &nbsp;·&nbsp; Ref. PR: <b style="color:#287E3E;">${t(idPr)}</b> &nbsp;·&nbsp; Tanggal PO: ${new Date().toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' })}</p>
                         </div>
                     </div>
-
-                    <!-- INFO VENDOR & PENERIMA -->
-                    <div style="display: flex; justify-content: space-between; gap: 20px; margin-bottom: 30px;">
-                        <div style="flex: 1; padding: 15px; background: #f8f9fa; border-radius: 8px; border: 1px solid #eaeaea;">
-                            <h3 style="margin: 0 0 10px 0; font-size: 12px; color: #888; text-transform: uppercase; letter-spacing: 0.5px;">Informasi Vendor</h3>
-                            <p style="margin: 0 0 5px 0; font-weight: bold; font-size: 15px;">${vendor.nama}</p>
-                            <p style="margin: 0 0 5px 0; font-size: 14px; color: #555;">${vendor.alamat}</p>
-                            <p style="margin: 0; font-size: 14px; color: #555;">Telp/Kontak: ${vendor.kontak}</p>
-                        </div>
-                        <div style="flex: 1; padding: 15px; background: #f8f9fa; border-radius: 8px; border: 1px solid #eaeaea;">
-                            <h3 style="margin: 0 0 10px 0; font-size: 12px; color: #888; text-transform: uppercase; letter-spacing: 0.5px;">Kirim Ke (Penerima)</h3>
-                            <p style="margin: 0 0 5px 0; font-weight: bold; font-size: 15px;">${penerima.nama}</p>
-                            <p style="margin: 0 0 5px 0; font-size: 14px; color: #555;">${penerima.alamat}</p>
-                            <p style="margin: 0; font-size: 14px; color: #555;">Telp: ${penerima.telepon}</p>
+                    <div style="${kotak}">
+                        <h2 style="margin:0 0 10px;font-size:14px;">Detail Vendor &amp; Pengiriman</h2>
+                        <div style="display:flex;gap:24px;">
+                            <div style="flex:1;"><p style="${label}">Vendor / Pemasok</p><b style="font-size:13px;">${t(vendor.nama)}</b><p style="margin:3px 0 0;font-size:12px;">${t(vendor.alamat)}<br>${t(vendor.kontak)}</p></div>
+                            <div style="flex:1;"><p style="${label}">Tujuan Pengiriman</p><b style="font-size:13px;">${t(penerima.nama)}</b><p style="margin:3px 0 0;font-size:12px;">${t(penerima.alamat)}<br>${t(penerima.telepon)}</p></div>
                         </div>
                     </div>
-
-                    <!-- TABEL ITEM -->
-                    <table style="width: 100%; border-collapse: collapse; margin-bottom: 40px; font-size: 14px;">
-                        <thead>
-                            <tr style="background: #00a859; color: white;">
-                                <th style="padding: 12px 8px; text-align: center; width: 5%;">No</th>
-                                <th style="padding: 12px 8px; text-align: left; width: 45% ;">Deskripsi Barang / Jasa</th>
-                                <th style="padding: 12px 8px; text-align: center; width: 10% ;">Qty</th>
-                                <th style="padding: 12px 8px; text-align: center; width: 10% ;">Satuan</th>
-                                <th style="padding: 12px 8px; text-align: right; width: 15% ;">Harga Satuan</th>
-                                <th style="padding: 12px 8px; text-align: right; width: 15% ;">${hasTax ? 'Jumlah (DPP)' : 'Jumlah'}</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            ${itemsHTML}
-                        </tbody>
-                        <tfoot>
-                            ${hasTax ? `
-                            <tr><td colspan="5" style="padding: 8px 12px; text-align: right; color: #555;">Total DPP</td><td style="padding: 8px 12px; text-align: right; white-space: nowrap;">${formatRupiah(totalSubtotal)}</td></tr>
-                            ${totalPpn > 0 ? `<tr><td colspan="5" style="padding: 8px 12px; text-align: right; color: #555;">PPN (+)</td><td style="padding: 8px 12px; text-align: right; white-space: nowrap;">${formatRupiah(totalPpn)}</td></tr>` : ''}
-                            ${totalPph > 0 ? `<tr><td colspan="5" style="padding: 8px 12px; text-align: right; color: #555;">PPh (−)</td><td style="padding: 8px 12px; text-align: right; white-space: nowrap;">${formatRupiah(totalPph)}</td></tr>` : ''}
-                            ` : ''}
-                            <tr style="background: #f8f9fa;">
-                                <td colspan="4" style="padding: 15px 12px; text-align: right; font-weight: bold; border-top: 2px solid #ddd; border-bottom: 2px solid #ddd;">
-                                    Total Qty: ${totalQty}
-                                </td>
-                                <td style="padding: 15px 12px; text-align: right; font-weight: bold; border-top: 2px solid #ddd; border-bottom: 2px solid #ddd;">
-                                    ${hasTax ? 'TOTAL SETELAH PAJAK:' : 'TOTAL:'}
-                                </td>
-                                <td style="padding: 15px 12px; text-align: right; font-weight: bold; color: #1a73e8; border-top: 2px solid #ddd; border-bottom: 2px solid #ddd; font-size: 15px;">
-                                    ${totalHarga > 0 ? formatRupiah(totalHarga) : '(TBA)'}
-                                </td>
-                            </tr>
-                        </tfoot>
-                    </table>
-
+                    <div style="${kotak}">
+                        <h2 style="margin:0 0 10px;font-size:14px;">Rincian Item Pesanan</h2>
+                        <table style="width:100%;border-collapse:collapse;">
+                            <thead><tr style="background:#F6FBF2;"><th style="${th}text-align:left;">#</th><th style="${th}text-align:left;">Barang</th><th style="${th}text-align:right;">Qty</th><th style="${th}text-align:left;">Satuan</th><th style="${th}text-align:right;">Harga Satuan</th><th style="${th}text-align:right;">Total Bersih</th></tr></thead>
+                            <tbody>${baris}</tbody>
+                        </table>
+                    </div>
+                    <div style="display:flex;gap:14px;align-items:flex-start;break-inside:avoid;">
+                        <div style="${kotak}flex:1.3;"><h2 style="margin:0 0 8px;font-size:13px;">Syarat &amp; Ketentuan untuk Vendor</h2><p style="margin:0;font-size:11px;line-height:1.6;">1. Wajib melampirkan Surat Jalan resmi dan Faktur Pajak (e-Faktur) saat pengiriman.<br>2. Kemasan harus tersegel rapi.</p></div>
+                        <div style="${kotak}flex:1;"><h2 style="margin:0 0 8px;font-size:13px;">Ringkasan Nilai Pesanan</h2>
+                            ${ringkas('Subtotal (' + totalQty + ' qty)', formatRupiah(totalSubtotal))}
+                            ${hasTax ? ringkas('PPN', formatRupiah(totalPpn)) + ringkas('PPh', '- ' + formatRupiah(totalPph)) : ''}
+                            ${ringkas('Total Nilai PO', adaNilai(totalHarga) ? formatRupiah(totalHarga) : '(TBA)', true)}
+                        </div>
+                    </div>
                     <!-- BAGIAN TANDA TANGAN -->
                     <div style="display: flex; justify-content: space-between; gap: 15px;">
                         <div style="flex: 1; text-align: center;">
@@ -10853,7 +10820,7 @@ var qrcode = function() {
         function prosesTautanTerima() {
             if (!terimaTertunda || !dataServerSiap || !document.getElementById('scanAjuan')) return;
             const kode = terimaTertunda; terimaTertunda = '';
-            if (currentUser && currentUser.role !== 'SUPER_ADMIN') return; // hanya Super Admin yang menerima ajuan
+            if (currentUser && !['SUPER_ADMIN', 'FINANCE_DEPT'].includes(currentUser.role)) return; // hanya Super Admin yang menerima ajuan
             showView('dashboardView');
             document.getElementById('scanAjuan').value = kode;
             terimaAjuanScan();
@@ -10903,7 +10870,7 @@ var qrcode = function() {
             const item = (onclick, icon, label, color) =>
                 `<button type="button" onclick="closePengadaanMenu(); ${onclick}" class="w-full flex items-center gap-2.5 px-4 py-2 text-sm text-left hover:bg-gray-50 transition ${color}"><span class="material-symbols-outlined text-[18px]">${icon}</span>${label}</button>`;
             const divider = '<div class="my-1 border-t border-gray-100"></div>';
-            const draft = status === 'Draft Ajuan', superAdmin = !currentUser || currentUser.role === 'SUPER_ADMIN';
+            const draft = status === 'Draft Ajuan', finance = !!currentUser && currentUser.role === 'FINANCE_DEPT', superAdmin = !currentUser || currentUser.role === 'SUPER_ADMIN' || finance;
             // User Departemen: hanya sampai Draft (lihat, cetak, edit & hapus draft sendiri)
             let main = '';
             if (draft && superAdmin) main = item(`terimaManual(${jq(id)})`, 'task_alt', 'Terima', 'text-green-700');
@@ -10915,10 +10882,10 @@ var qrcode = function() {
             return [
                 item(`openModalDetail(${jq(id)})`, 'visibility', 'Detail Ajuan', 'text-indigo-700'),
                 main,
-                (draft || (superAdmin && (status === 'Menunggu Cek' || status === 'Return'))) ? item(`openModalEditAwal(${jq(id)})`, 'edit', 'Edit', 'text-yellow-700') : '',
+                (!finance && (draft || (superAdmin && (status === 'Menunggu Cek' || status === 'Return')))) ? item(`openModalEditAwal(${jq(id)})`, 'edit', 'Edit', 'text-yellow-700') : '',
                 divider,
                 item(`cetakClaimSheet(${jq(id)})`, 'print', 'Cetak Claim Sheet', 'text-gray-700'),
-                draft ? divider + item(`hapusDraftAjuan(${jq(id)})`, 'delete', 'Hapus Draft', 'text-red-600') : ''
+                draft && !finance ? divider + item(`hapusDraftAjuan(${jq(id)})`, 'delete', 'Hapus Draft', 'text-red-600') : ''
             ].join('');
         }
 
@@ -12276,6 +12243,18 @@ ${baris}
   #masterDataView table th:last-child, #masterDataView table td:last-child:not([colspan]) { text-align: right; white-space: nowrap; width: 1%; }
   #masterDataView table td:first-child { white-space: nowrap; }
 }
+</style>
+<style id="form-pr">
+#modalFormPengadaan > div, #modalEditPengadaan > div { background:#F6FBF2; border-radius:8px; }
+#modalFormPengadaan > div > div:first-child, #modalEditPengadaan > div > div:first-child { background:#fff; border-bottom:1px solid #BFCABC; }
+#modalFormPengadaan h3, #modalEditPengadaan h3 { color:#181d17; font-size:20px; font-weight:700; }
+#editPengadaanSubTitle { color:#55624f; }
+#modalFormPengadaan form > div:not(:last-child), #modalEditPengadaan form > div:not(:last-child) { background:#fff; border:1px solid #BFCABC; border-radius:8px; padding:16px; }
+#modalFormPengadaan table th, #modalEditPengadaan table th { background:#F6FBF2; color:#40493d; font-size:12px; font-weight:600; padding:12px; white-space:nowrap; border-bottom:1px solid #BFCABC; }
+#modalFormPengadaan table td, #modalEditPengadaan table td { padding:10px 8px; border-bottom:1px solid #e3e8df; vertical-align:middle; }
+#modalFormPengadaan .g-input, #modalEditPengadaan .g-input { border-color:#BFCABC; border-radius:4px; min-height:40px; background:#fff; }
+#modalFormPengadaan .g-input:focus, #modalEditPengadaan .g-input:focus { border-color:#287E3E; outline:2px solid #287E3E33; }
+#modalFormPengadaan .btn-primary, #modalEditPengadaan .btn-primary { background:#287E3E; border-radius:4px; min-height:40px; }
 </style>
 <style id="mobile-ui">
 @media screen and (max-width: 768px) {
