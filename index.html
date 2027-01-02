@@ -12333,7 +12333,7 @@ ${baris}
     <label class="g-label">Termin Pembayaran *<select id="poTermin" class="g-input"><option>NET 30 Hari setelah faktur</option><option>NET 14 Hari</option><option>Bayar saat terima (COD)</option><option>DP 50% + Pelunasan 50%</option></select></label>
     <label class="g-label">Estimasi Tiba (ETA) *<input type="date" id="poEta" class="g-input"></label>
     <label class="g-label">No. Penawaran Vendor<input id="poTawar" class="g-input"></label>
-    <label class="g-label">Incoterms / Pengiriman<select id="poKirim" class="g-input"><option>Franco Gudang (Diantar Vendor)</option><option>Ambil Sendiri di Gudang Vendor</option><option>Ekspedisi Pihak Ketiga</option></select></label>
+    <label class="g-label">Incoterms / Pengiriman<select id="poKirim" class="g-input"><option>Diantar Vendor</option><option>Ambil Sendiri</option><option>Ekspedisi Pihak Ketiga</option></select></label>
   </div></section>
   <section class="border border-gray-200 rounded-xl"><div class="px-5 py-3 bg-gray-50 border-b border-gray-200 rounded-t-xl flex items-center gap-2"><span class="material-symbols-outlined text-blue-600 text-[20px]">inventory_2</span><h4 class="text-sm font-semibold text-gray-800">Rincian Barang &amp; Harga (Untuk PO)</h4></div><div class="p-5 overflow-x-auto">
     <table class="w-full text-sm text-left"><thead><tr class="border-b"><th class="p-2">Nama Barang</th><th class="p-2">Qty</th><th class="p-2">Satuan</th><th class="p-2">Harga Satuan</th><th class="p-2">PPN %</th><th class="p-2">PPh %</th><th class="p-2 text-right">DPP</th></tr></thead><tbody id="poItems"></tbody></table></div></section>
@@ -12359,7 +12359,8 @@ ${baris}
   }
   function tampil() {
     const v = $('poVendor').value, s = tersimpan[v], k = kunci();
-    bidang.forEach(f => { if (s && s.isi[f] !== undefined) $(f).value = s.isi[f]; else if (f === 'poEta' || f === 'poTawar') $(f).value = ''; });
+    const lama = { 'Franco Gudang (Diantar Vendor)': 'Diantar Vendor', 'Ambil Sendiri di Gudang Vendor': 'Ambil Sendiri' };
+    bidang.forEach(f => { if (s && s.isi[f] !== undefined) $(f).value = lama[s.isi[f]] || s.isi[f]; else if (f === 'poEta' || f === 'poTawar') $(f).value = ''; });
     items = s ? s.isi.items.map(x => Object.assign({}, x)) : semua.filter(x => !x.namaVendor || x.namaVendor === v).map(x => Object.assign({}, x));
     $('poItems').innerHTML = items.map((it, i) => '<tr class="border-b"><td class="p-2"><b>' + aman(it.namaBarang) + '</b><div class="text-xs text-gray-500">' + aman(it.spesifikasi) + '</div></td>' +
       ['qty', '', 'harga', 'ppn', 'pph'].map(f => '<td class="p-2">' + (f ? '<input type="number" min="0" class="g-input" style="min-width:' + (f === 'harga' ? 110 : 64) + 'px" data-i="' + i + '" data-f="' + f + '" value="' + aman(it[f]) + '"' + (k ? ' disabled' : '') + '>' : aman(it.satuan)) + '</td>').join('') +
@@ -12411,7 +12412,7 @@ ${baris}
       $('poVendor').innerHTML = vendor.map(n => '<option value="' + aman(n) + '">' + aman(n) + '</option>').join('');
       const terima = (globalMasterData.masterPenerima || []).map(x => x.nama);
       Object.values(tersimpan).forEach(s => { if (!terima.includes(s.isi.poPenerima)) terima.push(s.isi.poPenerima); });
-      $('poPenerima').innerHTML = terima.map(n => '<option value="' + aman(n) + '">' + aman(n) + '</option>').join('');
+      $('poPenerima').innerHTML = terima.map(n => { const m = (globalMasterData.masterPenerima || []).find(x => x.nama === n); return '<option value="' + aman(n) + '">' + aman(n) + (m && m.alamat ? ' — ' + aman(m.alamat) : '') + '</option>'; }).join('');
       $('poSyarat').value = '1. Wajib melampirkan Surat Jalan resmi dan Faktur Pajak (e-Faktur) saat pengiriman.\n2. Kemasan harus tersegel rapi.';
       $('poInfo').textContent = 'No. PO: ' + formatNomorPO(idPr) + ' · Ref. PR: ' + idPr;
       tampil();
@@ -12506,5 +12507,37 @@ ${baris}
   tandai();
 })();
 </script>
+<style id="hp-kecil">
+@media screen and (max-width: 768px) {
+  html { font-size: clamp(13px, 3.9vw, 16px); }
+  body { font-size: clamp(13px, 3.6vw, 15px); overflow-x: hidden; }
+  h2 { font-size: clamp(18px, 5.6vw, 24px) !important; }
+  h3 { font-size: clamp(16px, 4.8vw, 22px); }
+  .saldo-utama h3 { font-size: clamp(22px, 7.5vw, 32px) !important; overflow-wrap: anywhere; }
+  table th, table td, .g-label { font-size: clamp(12px, 3.4vw, 14px); }
+  button, a[href], a[onclick], [role="button"], summary, input[type=file]::file-selector-button { min-height: 44px; min-width: 44px; }
+  a[href], a[onclick] { display: inline-flex; align-items: center; }
+  a.flex { display: flex; }
+  a.hidden, a[style*="display: none"] { display: none; }
+  header, header > div, main, main > div, main section, .saldo-ringkas, .saldo-ringkas > div { min-width: 0; max-width: 100%; }
+  button.p-1, table.m-cards td button, #masterDataView td button, #appSidebar a { min-width: 44px !important; min-height: 44px !important; }
+  header { gap: 6px; padding-left: 8px !important; padding-right: 8px !important; }
+  header img { max-width: 90px; object-fit: contain; }
+  .saldo-ringkas, .saldo-bayar, main .flex.justify-between { flex-wrap: wrap; }
+  .scan-wrap { max-width: 100%; min-width: 0; }
+  .scan-wrap input { min-width: 0; flex: 1; }
+  main input, main select, main textarea { max-width: 100%; }
+  /* baris alat (cari, filter, tombol) turun ke bawah, tidak melebar */
+  main .flex:not(.flex-col) { flex-wrap: wrap; }
+  main .flex > * { min-width: 0; max-width: 100%; }
+  main .relative:has(> input.w-64), main input.w-64 { width: 100% !important; }
+  main input[type=date] { flex: 1 1 110px; width: auto; }
+  main .prj-actions, main .prj-actions > * { flex-wrap: wrap !important; min-width: 0; max-width: 100% !important; white-space: normal; }
+}
+@media screen and (max-width: 360px) {
+  #headerUser > div:not(:first-child) { display: none; }
+  main .grid { grid-template-columns: minmax(0, 1fr) !important; }
+}
+</style>
 </body>
 </html>
