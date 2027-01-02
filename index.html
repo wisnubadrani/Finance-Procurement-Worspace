@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Finance & Procurement Workspace JT Cargo</title>
+    <title>Workspace JT Cargo</title>
     
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -12514,26 +12514,33 @@ ${baris}
     });
     return { bayar, pgd, prj, thn, bln, tren, sum, dept, vendor, tertahan, aj, pg, pr, rata: nLama ? (lama / nLama).toFixed(1).replace('.', ',') : '-' };
   }
-  const kotak = (judul, isi) => '<div class="bg-white border border-gray-200 rounded-xl p-4"><h4 class="text-sm font-semibold text-gray-800 mb-3">' + judul + '</h4>' + isi + '</div>';
-  const grid = isi => '<div style="display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr))">' + isi + '</div>';
-  const warna = ['#15803d', '#2563eb', '#d97706'], nama = ['Pembayaran', 'Pengadaan', 'Proyek'];
+  const ikon = (n, k) => '<span class="material-symbols-outlined ' + (k || '') + '" aria-hidden="true">' + n + '</span>';
+  const warna = ['#287E3E', '#48664a', '#b45309'], nama = ['Pembayaran', 'Pengadaan', 'Proyek'];
+  const kepala = (judul, ik, w) => '<div class="db-atas"><h4>' + judul + '</h4>' + ikon(ik, w) + '</div>';
   function render() {
-    const d = hitung(), ada = [d.bayar, d.pgd, d.prj];
-    const tugas = [];
-    if (d.bayar) [['Menunggu Cek', 'Ajuan perlu dicek'], ['Return', 'Ajuan dikembalikan'], ['Menunggu TTD', 'Menunggu approval'], ['Proses OA', 'Menunggu ajuan OA'], ['Menunggu Pembayaran', 'Proses HQ']].forEach(x => tugas.push([x[1], d.aj[x[0]] || 0, 'aj', x[0]]));
-    if (d.pgd) tugas.push(['Pengadaan draft', d.pg.Draft, 'pg', 'Draft Pengadaan'], ['Pengadaan belum dikirim', d.pg.Proses, 'pg', 'Ajuan Sudah Diproses']);
-    if (d.prj) tugas.push(['Proyek belum ada pemenang', d.pr.draft, 'pr', ''], ['Proyek lewat target', d.pr.telat, 'pr', '']);
-    const perlu = tugas.filter(t => t[1]).map(t => '<button type="button" data-buka="' + t[2] + '" data-st="' + t[3] + '" class="text-left border border-amber-200 bg-amber-50 rounded-lg p-3"><b class="block text-2xl text-amber-800">' + t[1] + '</b><span class="text-xs text-gray-700">' + t[0] + '</span></button>').join('');
-    const ket = [d.sum[0].n + ' ajuan · rata-rata selesai ' + d.rata + ' hari', d.sum[1].n + ' item · ' + d.pg.Selesai + ' pengadaan selesai', d.sum[2].n + ' proyek dibayar · ' + d.pr.jalan + ' berjalan'];
-    const kartu = d.sum.map((s, i) => ada[i] ? kotak(nama[i] + ' · bulan ini', '<b class="block text-2xl" style="color:' + warna[i] + '">' + rp(s.bln) + '</b><p class="text-sm mt-1">Tahun ' + d.thn + ': <b>' + rp(s.thn) + '</b></p><p class="text-xs text-gray-500">' + ket[i] + '</p>') : '').join('');
+    const d = hitung(), ada = [d.bayar, d.pgd, d.prj], tugas = [];
+    if (d.bayar) [['Menunggu Cek', 'Ajuan perlu dicek', 'fact_check'], ['Return', 'Ajuan dikembalikan', 'undo'], ['Menunggu TTD', 'Menunggu approval', 'draw'], ['Proses OA', 'Menunggu ajuan OA', 'pending_actions'], ['Menunggu Pembayaran', 'Proses HQ', 'account_balance']].forEach(x => tugas.push([x[1], d.aj[x[0]] || 0, 'aj', x[0], x[2]]));
+    if (d.pgd) tugas.push(['Pengadaan draft', d.pg.Draft, 'pg', 'Draft Pengadaan', 'edit_note'], ['Pengadaan belum dikirim', d.pg.Proses, 'pg', 'Ajuan Sudah Diproses', 'forward_to_inbox']);
+    if (d.prj) tugas.push(['Proyek belum ada pemenang', d.pr.draft, 'pr', '', 'emoji_events'], ['Proyek lewat target', d.pr.telat, 'pr', '', 'schedule', 'telat']);
+    const aktifTugas = tugas.filter(t => t[1]);
+    const perlu = '<section class="db-kartu"><div class="db-atas"><h4 class="db-judul">' + ikon('notifications_active') + 'Perlu Tindakan</h4><span class="db-lencana">' + aktifTugas.reduce((a, t) => a + t[1], 0) + ' item menunggu</span></div>' +
+      (aktifTugas.length ? '<div class="db-tugas">' + aktifTugas.map(t => '<button type="button" data-buka="' + t[2] + '" data-st="' + t[3] + '" class="' + (t[5] || '') + '"><span class="db-atas"><b>' + t[1] + '</b>' + ikon(t[4], 'db-ikon') + '</span><span>' + t[0] + '</span></button>').join('') + '</div>' : '<p class="db-kecil">Tidak ada yang perlu ditindaklanjuti.</p>') + '</section>';
+    const ket = [['timer', d.sum[0].n + ' ajuan · rata-rata selesai ' + d.rata + ' hari'], ['check_circle', d.sum[1].n + ' item · ' + d.pg.Selesai + ' pengadaan selesai'], ['person_search', d.sum[2].n + ' proyek dibayar · ' + d.pr.jalan + ' berjalan']];
+    const gaya = [['payments', 'background:#c8e6c9;color:#14532d'], ['shopping_bag', 'background:#287E3E;color:#fff'], ['assignment_turned_in', 'background:#b45309;color:#fff']];
+    const kartu = d.sum.map((s, i) => ada[i] ? '<section class="db-kartu"><div class="db-atas"><h4>' + nama[i] + ' · bulan ini</h4><span class="db-bulat" style="' + gaya[i][1] + '">' + ikon(gaya[i][0]) + '</span></div><b class="db-nilai" style="color:' + warna[i] + '">' + rp(s.bln) + '</b><div class="db-atas db-thn"><span>Tahun ' + d.thn + '</span><b>' + rp(s.thn) + '</b></div><p class="db-kaki">' + ikon(ket[i][0]) + ket[i][1] + '</p></section>' : '').join('');
+    const legenda = nama.map((n, i) => ada[i] ? '<span><i style="background:' + warna[i] + '"></i>' + n + '</span>' : '').join('');
     const maks = Math.max(1, ...d.bln.map(b => d.tren[b].reduce((a, c) => a + c, 0)));
-    const grafik = '<div style="display:flex;align-items:flex-end;gap:4px;height:160px">' + d.bln.map(b => '<div style="flex:1;display:flex;flex-direction:column-reverse;height:100%" title="' + b + ': ' + rp(d.tren[b].reduce((a, c) => a + c, 0)) + '">' + d.tren[b].map((v, i) => '<div style="height:' + (v / maks * 100) + '%;background:' + warna[i] + '"></div>').join('') + '</div>').join('') + '</div><div style="display:flex;gap:4px" class="text-gray-500">' + d.bln.map(b => '<span style="flex:1;text-align:center;font-size:10px">' + b.slice(5) + '</span>').join('') + '</div><div class="flex flex-wrap gap-4 mt-2 text-xs">' + nama.map((n, i) => ada[i] ? '<span><i style="display:inline-block;width:10px;height:10px;background:' + warna[i] + '"></i> ' + n + '</span>' : '').join('') + '</div><p class="text-xs text-gray-500 mt-1">Pengadaan dan proyek yang sudah tertaut ke ajuan dihitung sebagai Pembayaran.</p>';
-    const batang = o => { const a = Object.entries(o).sort((x, y) => y[1] - x[1]).slice(0, 5); return a.map(([k, v]) => '<div class="mb-2 text-xs"><div class="flex justify-between gap-2"><span>' + $(k) + '</span><b>' + rp(v) + '</b></div><div class="bg-gray-100 rounded" style="height:6px"><div class="rounded" style="height:6px;background:#15803d;width:' + (v / a[0][1] * 100) + '%"></div></div></div>').join('') || '<p class="text-xs text-gray-500">Belum ada data.</p>'; };
-    const tua = d.tertahan.filter(x => x[3] !== null).sort((a, b) => b[3] - a[3]).slice(0, 5).map(x => '<div class="flex justify-between gap-2 py-2 border-b border-gray-100 text-xs"><span><b>' + $(x[1]) + '</b><br>' + x[0] + ' · ' + $(x[2]) + '</span><b class="text-red-600">' + x[3] + ' hari</b></div>').join('') || '<p class="text-xs text-gray-500">Tidak ada.</p>';
-    view.innerHTML = '<h2 class="text-2xl text-gray-800">Dashboard</h2>' +
-      kotak('Perlu Tindakan', perlu ? '<div style="display:grid;gap:8px;grid-template-columns:repeat(auto-fill,minmax(140px,1fr))">' + perlu + '</div>' : '<p class="text-sm text-gray-500">Tidak ada yang perlu ditindaklanjuti.</p>') +
-      grid(kartu) + kotak('Tren Pengeluaran 12 Bulan', grafik) +
-      grid(kotak('Per Departemen (' + d.thn + ')', batang(d.dept)) + (d.pgd ? kotak('5 Vendor Terbesar (' + d.thn + ')', batang(d.vendor)) : '') + kotak('Paling Lama Belum Selesai', tua));
+    const grafik = '<section class="db-kartu"><div class="db-atas"><div><h4 class="db-judul">Tren Pengeluaran 12 Bulan</h4><p class="db-kecil">Perbandingan akumulasi bulanan kategori Pembayaran, Pengadaan, dan Proyek.</p></div><div class="db-legenda">' + legenda + '</div></div><div class="db-grafik">' +
+      d.bln.map(b => { const total = d.tren[b].reduce((a, c) => a + c, 0); return '<div class="db-kolom" title="' + b + ': ' + rp(total) + '"><div class="db-batang" style="height:' + (total / maks * 100) + '%">' + d.tren[b].map((v, i) => v ? '<div style="height:' + (v / total * 100) + '%;background:' + warna[i] + '"></div>' : '').join('') + '</div></div>'; }).join('') +
+      '</div><div class="db-bulan">' + d.bln.map(b => '<span>' + b.slice(5) + '</span>').join('') + '</div><p class="db-info">' + ikon('info') + 'Pengadaan dan proyek yang sudah tertaut ke ajuan dihitung sebagai Pembayaran.</p></section>';
+    const peringkat = (judul, ik, o, sebut, kaki) => {
+      const semua = Object.entries(o).sort((x, y) => y[1] - x[1]), total = semua.reduce((a, x) => a + x[1], 0);
+      return '<section class="db-kartu db-tinggi">' + kepala(judul, ik, 'db-hijau') + (semua.slice(0, 5).map(([k, v]) => { const pct = Math.round(v / total * 100); return '<div class="db-baris"><div class="db-atas"><b>' + $(k) + '</b><b class="db-hijau">' + rp(v) + '</b></div><div class="db-rel"><i style="width:' + pct + '%"></i></div><p class="db-kecil">' + pct + '% dari total ' + sebut + '</p></div>'; }).join('') || '<p class="db-kecil">Belum ada data.</p>') + '<p class="db-kaki db-bawah">' + semua.length + ' ' + kaki + ' ' + d.thn + '.</p></section>';
+    };
+    const tua = '<section class="db-kartu db-tinggi">' + kepala('Paling Lama Belum Selesai', 'hourglass_top', 'db-merah') + (d.tertahan.filter(x => x[3] !== null).sort((a, b) => b[3] - a[3]).slice(0, 5).map(x => '<div class="db-atas db-tua"><div><b>' + $(x[1]) + '</b><p class="db-kecil">' + x[0] + ' · ' + $(x[2]) + '</p></div><span>' + x[3] + ' hari</span></div>').join('') || '<p class="db-kecil">Tidak ada.</p>') + '</section>';
+    view.innerHTML = perlu + '<div class="db-grid">' + kartu + '</div>' + grafik + '<div class="db-grid">' +
+      peringkat('Per Departemen (' + d.thn + ')', 'apartment', d.dept, 'pengeluaran tahun berjalan', 'departemen memiliki transaksi di tahun') +
+      (d.pgd ? peringkat('5 Vendor Terbesar (' + d.thn + ')', 'storefront', d.vendor, 'nilai vendor tahun berjalan', 'vendor tercatat di tahun') : '') + tua + '</div>';
   }
   const dasar = window.showView;
   window.showView = function () { view.classList.add('hidden'); menu.classList.remove('bg-white'); menu.style.color = ''; return dasar.apply(this, arguments); };
@@ -12563,6 +12570,44 @@ ${baris}
   window.onAuthenticated = function () { const r = masuk.apply(this, arguments); menu.style.display = boleh() ? '' : 'none'; buka(); return r; };
 })();
 </script>
+<style id="db-ui">
+#ringkasView .db-kartu{background:#fff;border:1px solid #d5ddd0;border-radius:12px;padding:16px;min-width:0}
+#ringkasView h4{font-size:15px;font-weight:600;color:#181d17}
+#ringkasView .db-judul{font-size:18px;display:flex;align-items:center;gap:8px}
+#ringkasView .db-atas{display:flex;justify-content:space-between;align-items:center;gap:8px}
+#ringkasView .db-lencana{background:#a65308;color:#fff;font-size:11px;font-weight:700;border-radius:99px;padding:4px 12px;white-space:nowrap}
+#ringkasView .db-tugas{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));margin-top:12px}
+#ringkasView .db-tugas button{display:flex;flex-direction:column;justify-content:space-between;gap:10px;text-align:left;border:1px solid #d5ddd0;background:#f3f7ef;border-radius:8px;padding:10px 12px;font-size:12px}
+#ringkasView .db-tugas button .db-atas{width:100%}
+#ringkasView .db-tugas b{font-size:22px;color:#a65308}
+#ringkasView .db-tugas .db-ikon{background:#fff;border:1px solid #d5ddd0;border-radius:6px;padding:3px;font-size:18px}
+#ringkasView .db-tugas .telat{background:#fdeeee;border-color:#f3c9c9}
+#ringkasView .db-tugas .telat b,#ringkasView .db-tugas .telat .db-ikon,#ringkasView .db-merah{color:#a11212}
+#ringkasView .db-grid{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr))}
+#ringkasView .db-bulat{display:flex;padding:7px;border-radius:8px}
+#ringkasView .db-nilai{display:block;font-size:24px;margin:10px 0;overflow-wrap:anywhere}
+#ringkasView .db-thn{background:#f1f5ec;border-radius:6px;padding:7px 10px;font-size:12px}
+#ringkasView .db-kaki{display:flex;align-items:center;gap:6px;border-top:1px solid #e3e8df;margin-top:12px;padding-top:10px;font-size:11px;color:#40493d}
+#ringkasView .db-kaki .material-symbols-outlined{font-size:16px}
+#ringkasView .db-kecil{font-size:11px;color:#55624f}
+#ringkasView .db-legenda{display:flex;flex-wrap:wrap;gap:12px;font-size:11px;font-weight:600}
+#ringkasView .db-legenda i{display:inline-block;width:10px;height:10px;border-radius:99px;margin-right:5px}
+#ringkasView .db-grafik,#ringkasView .db-bulan{display:flex;gap:clamp(3px,2vw,20px)}
+#ringkasView .db-grafik{height:170px;margin-top:16px;border-bottom:1px solid #d5ddd0;background:repeating-linear-gradient(to top,transparent 0 56px,#edf0ea 56px 57px)}
+#ringkasView .db-kolom{flex:1;display:flex;align-items:flex-end;justify-content:center;min-width:0}
+#ringkasView .db-batang{width:100%;max-width:42px;display:flex;flex-direction:column-reverse;border-radius:6px 6px 0 0;overflow:hidden}
+#ringkasView .db-bulan span{flex:1;text-align:center;font-size:11px;font-weight:600;padding-top:6px;min-width:0}
+#ringkasView .db-info{display:flex;align-items:center;gap:8px;background:#f1f5ec;border-radius:6px;padding:8px 12px;margin-top:14px;font-size:11px}
+#ringkasView .db-info .material-symbols-outlined{font-size:16px}
+#ringkasView .db-tinggi{display:flex;flex-direction:column}
+#ringkasView .db-bawah{margin-top:auto}
+#ringkasView .db-hijau{color:#287E3E}
+#ringkasView .db-baris{background:#f8faf6;border:1px solid #d5ddd0;border-radius:8px;padding:10px;margin-top:10px;font-size:12px}
+#ringkasView .db-rel{background:#e3e8df;border-radius:99px;height:6px;margin:7px 0}
+#ringkasView .db-rel i{display:block;height:6px;border-radius:99px;background:#287E3E}
+#ringkasView .db-tua{border-bottom:1px solid #e3e8df;padding:9px 0;font-size:12px}
+#ringkasView .db-tua>span{background:#fde2e2;color:#a11212;font-weight:700;border-radius:99px;padding:3px 10px;white-space:nowrap}
+</style>
 <style id="mobile-ui">
 @media screen and (max-width: 768px) {
   body.h-screen { height: 100dvh; }
