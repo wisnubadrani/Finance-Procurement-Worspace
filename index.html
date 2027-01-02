@@ -3363,6 +3363,7 @@ var qrcode = function() {
                         <button type="button" onclick="toggleSaldoVisibility()" title="Tampilkan / sembunyikan nominal"><span class="material-symbols-outlined" id="iconToggleSaldo">visibility</span></button>
                     </div>
                     <p class="saldo-ket" id="saldoTotalAjuanInfo"></p>
+                    <div class="saldo-bayar"><span id="saldoTahunLabel">Total Tahun Ini:</span> <strong id="saldoTahun">Rp 0</strong> <span class="saldo-ket" id="saldoTahunInfo"></span></div>
                     <div class="saldo-bayar">
                         <span>Total Sudah Dibayarkan (bulan ini):</span>
                         <strong id="saldoTotalDibayar">Rp 0</strong>
@@ -3495,6 +3496,7 @@ var qrcode = function() {
                                 <button type="button" onclick="toggleSaldoVisibility()" title="Tampilkan / sembunyikan nominal"><span class="material-symbols-outlined" id="iconTogglePgd">visibility</span></button>
                             </div>
                             <p class="saldo-ket" id="pgdTotalInfo"></p>
+                            <div class="saldo-bayar"><span id="pgdTahunLabel">Total Tahun Ini:</span> <strong id="pgdTahun">Rp 0</strong> <span class="saldo-ket" id="pgdTahunInfo"></span></div>
                             <div class="saldo-bayar"><span>Total Selesai (bulan ini):</span> <strong id="pgdSelesai">Rp 0</strong> <span class="saldo-ket" id="pgdSelesaiInfo"></span></div>
                         </div>
                     </div>
@@ -3605,7 +3607,8 @@ var qrcode = function() {
                                     <th class="py-3 px-4 whitespace-nowrap cursor-pointer select-none hover:bg-gray-100 transition" onclick="handleSortProyek('target')"><div class="flex items-center gap-1">Target Mulai <span class="material-symbols-outlined text-[16px] text-gray-300 transition" id="sortIcon-prj-target">swap_vert</span></div></th>
                                     <th class="py-3 px-4  cursor-pointer select-none hover:bg-gray-100 transition" onclick="handleSortProyek('dept')"><div class="flex items-center gap-1">Departemen <span class="material-symbols-outlined text-[16px] text-gray-300 transition" id="sortIcon-prj-dept">swap_vert</span></div></th>
                                     <th class="py-3 px-4 text-center cursor-pointer select-none hover:bg-gray-100 transition" onclick="handleSortProyek('status')"><div class="flex items-center justify-center gap-1">Status <span class="material-symbols-outlined text-[16px] text-gray-300 transition" id="sortIcon-prj-status">swap_vert</span></div></th>
-                                    <th class="py-3 px-4 text-center whitespace-nowrap">Aksi Komparasi & ERP</th>
+                                    <th class="py-3 px-4 text-right whitespace-nowrap">Nilai Proyek</th>
+                                    <th class="py-3 px-4 text-center whitespace-nowrap">Aksi</th>
                                 </tr>
                             </thead>
                             <tbody id="tableProyekBody" class="text-sm"></tbody>
@@ -6922,13 +6925,16 @@ var qrcode = function() {
             const monthKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
             const monthLabel = now.toLocaleDateString('id-ID', { month: 'long', year: 'numeric' });
             let total = 0, paid = 0, countAll = 0, countPaid = 0;
+            let tahun = 0, nTahun = 0, bayarTahun = 0;
             (data || []).forEach(r => {
-                if (r[10] === 'Draft Ajuan' || r[10] === 'Batal' || getAjuanMonthKey(r) !== monthKey) return;
+                if (r[10] === 'Draft Ajuan' || r[10] === 'Batal') return;
+                if (getAjuanMonthKey(r).slice(0, 4) === String(now.getFullYear())) { tahun += Number(r[7]) || 0; nTahun++; if (r[10] === 'Selesai') bayarTahun += Number(r[7]) || 0; }
+                if (getAjuanMonthKey(r) !== monthKey) return;
                 const nominal = Number(r[7]) || 0;
                 total += nominal; countAll++;
                 if (r[10] === 'Selesai') { paid += nominal; countPaid++; }
             });
-            saldoData = { total, countAll, paid, countPaid, monthLabel };
+            saldoData = { total, countAll, paid, countPaid, monthLabel, tahun, nTahun, bayarTahun, thn: now.getFullYear() };
             renderSaldoCards();
         }
 
@@ -6937,6 +6943,9 @@ var qrcode = function() {
             const set = (id, v) => { const el = document.getElementById(id); if (el) el.innerText = v; };
             set('saldoTotalAjuan', saldoHidden ? mask : formatRupiah(saldoData.total));
             set('saldoTotalDibayar', saldoHidden ? mask : formatRupiah(saldoData.paid));
+            set('saldoTahunLabel', `Total Tahun ${saldoData.thn || new Date().getFullYear()}:`);
+            set('saldoTahun', saldoHidden ? mask : formatRupiah(saldoData.tahun || 0));
+            set('saldoTahunInfo', `${saldoData.nTahun || 0} ajuan${saldoHidden ? '' : ` • dibayarkan ${formatRupiah(saldoData.bayarTahun || 0)}`}`);
             set('saldoTotalAjuanInfo', `${saldoData.countAll} ajuan • ${saldoData.monthLabel || ''}`);
             const pct = saldoData.total > 0 ? Math.min(100, (saldoData.paid / saldoData.total) * 100) : 0;
             set('saldoTotalDibayarInfo', `${saldoData.countPaid} ajuan selesai${saldoHidden ? '' : ` • ${pct.toFixed(1).replace('.', ',')}%`}`);
@@ -7733,7 +7742,7 @@ var qrcode = function() {
             if (!document.getElementById('pgdTotal')) return;
             const now = new Date(), bulan = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
             const count = { ALL: 0, Draft: 0, Ajuan: 0, Barang: 0, Selesai: 0 };
-            let total = 0, selesai = 0, nAll = 0, nSelesai = 0;
+            let total = 0, selesai = 0, nAll = 0, nSelesai = 0, tahun = 0, nTahun = 0, selesaiTahun = 0;
             (globalMasterData.dataPengadaan || []).forEach(r => {
                 const st = pengStatusLabel(r[6]);
                 count.ALL++;
@@ -7742,7 +7751,13 @@ var qrcode = function() {
                 let items = [];
                 try { items = JSON.parse(r[2]); } catch (e) { }
                 if (!Array.isArray(items)) return;
-                // bulan ditentukan dari Tgl Request tiap item
+                // bulan dan tahun ditentukan dari Tgl Request tiap item
+                const tahunIni = items.filter(it => String(it.tglRequest || '').slice(0, 4) === String(now.getFullYear()));
+                if (tahunIni.length) {
+                    const v = tahunIni.reduce((s, it) => s + calcItemTotal(it).total, 0);
+                    tahun += v; nTahun++;
+                    if (st === 'Selesai') selesaiTahun += v;
+                }
                 const bulanIni = items.filter(it => String(it.tglRequest || '').slice(0, 7) === bulan);
                 if (!bulanIni.length) return;
                 const nilai = bulanIni.reduce((s, it) => s + calcItemTotal(it).total, 0);
@@ -7754,6 +7769,9 @@ var qrcode = function() {
             const label = now.toLocaleDateString('id-ID', { month: 'long', year: 'numeric' });
             set('pgdTotal', rp(total));
             set('pgdSelesai', rp(selesai));
+            set('pgdTahunLabel', `Total Tahun ${now.getFullYear()}:`);
+            set('pgdTahun', rp(tahun));
+            set('pgdTahunInfo', `${nTahun} pengadaan${saldoHidden ? '' : ` • selesai ${rp(selesaiTahun)}`}`);
             set('pgdTotalInfo', `${nAll} pengadaan • ${label}`);
             set('pgdSelesaiInfo', `${nSelesai} pengadaan selesai${saldoHidden || !total ? '' : ` • ${(selesai / total * 100).toFixed(1).replace('.', ',')}%`}`);
             set('iconTogglePgd', saldoHidden ? 'visibility_off' : 'visibility');
@@ -9121,13 +9139,13 @@ var qrcode = function() {
             if(!tbody) return;
             const data = globalMasterData.dataProyek || [];
             if(data.length === 0) {
-                PG.slice('tableProyekBody', []); tbody.innerHTML = `<tr><td colspan="8" class="text-center py-8 text-gray-400">Belum ada data proyek.</td></tr>`;
+                PG.slice('tableProyekBody', []); tbody.innerHTML = `<tr><td colspan="9" class="text-center py-8 text-gray-400">Belum ada data proyek.</td></tr>`;
                 return;
             }
             populateProyekFilterOptions();
             const filtered = data.filter(matchProyekFilter);
             if (filtered.length === 0) {
-                PG.slice('tableProyekBody', []); tbody.innerHTML = `<tr><td colspan="8" class="text-center py-8 text-gray-400">Tidak ada proyek yang cocok dengan pencarian / filter.</td></tr>`;
+                PG.slice('tableProyekBody', []); tbody.innerHTML = `<tr><td colspan="9" class="text-center py-8 text-gray-400">Tidak ada proyek yang cocok dengan pencarian / filter.</td></tr>`;
                 return;
             }
             const pgPrj = PG.slice('tableProyekBody', sortProyekRows(filtered));
@@ -9156,19 +9174,42 @@ var qrcode = function() {
                         <td class="py-3 px-4 text-gray-600">${target}</td>
                         <td class="py-3 px-4"><span class="bg-gray-100 text-gray-700 px-2 py-1 rounded-md text-xs">${dept}</span></td>
                         <td class="py-3 px-4 text-center"><span class="chip ${status === 'Diproses Pembayaran' ? 'chip-done' : (terkunci ? 'bg-indigo-100 text-indigo-800' : 'chip-waiting')}">${statusLabel}</span>${pen ? `<div class="text-[10px] text-gray-500 mt-1 leading-tight">Pemenang: <b>${escTxt(pen.vendor)}</b><br>ID OA: <span class="font-mono">${escTxt(pen.noOA)}</span></div>` : ''}${status === 'Diproses Pembayaran' ? `<div class="text-[10px] text-green-700 mt-1 leading-tight">Ajuan: <b>${escTxt(getProyekAjuanIds(r).map(getNoErpById).join(', '))}</b></div>` : ''}</td>
+                        <td class="py-3 px-4 text-right font-medium text-gray-800 whitespace-nowrap">${nilaiProyek(r)}</td>
                         <td class="py-3 px-4 text-center">
-                            <div class="flex items-center justify-center gap-1.5 flex-wrap">
-                                ${btnEdit}
-                                ${btnKomparasi}
-                                ${btnERP}
-                                ${btnCetak}
-                            </div>
+                            <button type="button" onclick="menuProyek(event, this)" class="p-1.5 rounded-full text-gray-500 hover:bg-gray-100" title="Aksi" aria-label="Aksi"><span class="material-symbols-outlined">more_vert</span></button>
+                            <div class="hidden"><div class="flex flex-col gap-1 px-2 py-1">${btnEdit}${btnKomparasi}${btnERP}${btnCetak}</div></div>
                         </td>
                     </tr>
                 `;
             }).join('');
             
             if(!document.getElementById('proyekGanttContainer').classList.contains('hidden')) { populateGanttProyekSelect(); renderGanttChart(); }
+        }
+
+        function nilaiProyek(r) {
+            if (r[5] !== 'Diproses Pembayaran') return '-';
+            let json = {};
+            try { json = JSON.parse(r[6]) || {}; } catch (e) { }
+            const s = json.summary && json.penetapan && json.summary[json.penetapan.vendor];
+            const nilai = s ? s.total : r[19];
+            return nilai === undefined || nilai === '' ? '-' : formatRupiah(Number(nilai) || 0);
+        }
+
+        function menuProyek(ev, tombol) {
+            ev.stopPropagation();
+            const m = document.getElementById('pengadaanActionMenu');
+            const kunci = 'proyek:' + Array.from(document.querySelectorAll('#tableProyekBody tr')).indexOf(tombol.closest('tr'));
+            if (pengadaanMenuOpenId === kunci && !m.classList.contains('hidden')) { closePengadaanMenu(); return; }
+            const b = tombol.getBoundingClientRect();
+            m.innerHTML = tombol.nextElementSibling.innerHTML;
+            m.querySelectorAll('button').forEach(x => x.addEventListener('click', () => closePengadaanMenu()));
+            m.classList.remove('hidden');
+            pengadaanMenuOpenId = kunci;
+            const mw = m.offsetWidth, mh = m.offsetHeight;
+            let top = b.bottom + 4;
+            if (top + mh > window.innerHeight - 8) top = Math.max(8, b.top - mh - 4);
+            m.style.left = Math.min(Math.max(8, b.right - mw), window.innerWidth - mw - 8) + 'px';
+            m.style.top = top + 'px';
         }
 
         function translateGanttHeaders() {
@@ -9640,7 +9681,7 @@ var qrcode = function() {
                 `;
 
                 vendors.forEach(v => {
-                    let val = comp[`${idItm}_${v}`] || '';
+                    let val = comp[`${idItm}_${v}`] ?? '';
                     let isLowest = (Number(val) > 0 && Number(val) === lowestPrices[idItm]);
                     let bgClass = isLowest ? 'bg-green-50 ring-1 ring-green-400' : 'bg-gray-50';
                     let textClass = isLowest ? 'text-green-700' : 'text-gray-800';
@@ -9787,7 +9828,7 @@ var qrcode = function() {
         }
 
         function proyekVendorLengkap(items, comp, v) {
-            return items.length > 0 && items.every(it => (Number(comp[`${it.id_item}_${v}`]) || 0) > 0);
+            return items.length > 0 && items.every(it => { const x = comp[`${it.id_item}_${v}`]; return x !== undefined && x !== null && String(x).trim() !== '' && Number(x) >= 0; });
         }
 
         function openPenetapanPemenang() {
@@ -12279,37 +12320,28 @@ ${baris}
   #masterDataView table td:first-child { white-space: nowrap; }
 }
 </style>
-<style id="form-pr">
-#modalFormPengadaan > div, #modalEditPengadaan > div { background:#F6FBF2; border-radius:8px; }
-#modalFormPengadaan > div > div:first-child, #modalEditPengadaan > div > div:first-child { background:#fff; border-bottom:1px solid #BFCABC; }
-#modalFormPengadaan h3, #modalEditPengadaan h3 { color:#181d17; font-size:20px; font-weight:700; }
-#editPengadaanSubTitle { color:#55624f; }
-#modalFormPengadaan form > div:not(:last-child), #modalEditPengadaan form > div:not(:last-child) { background:#fff; border:1px solid #BFCABC; border-radius:8px; padding:16px; }
-#modalFormPengadaan table th, #modalEditPengadaan table th { background:#F6FBF2; color:#40493d; font-size:12px; font-weight:600; padding:12px; white-space:nowrap; border-bottom:1px solid #BFCABC; }
-#modalFormPengadaan table td, #modalEditPengadaan table td { padding:10px 8px; border-bottom:1px solid #e3e8df; vertical-align:middle; }
-#modalFormPengadaan .g-input, #modalEditPengadaan .g-input { border-color:#BFCABC; border-radius:4px; min-height:40px; background:#fff; }
-#modalFormPengadaan .g-input:focus, #modalEditPengadaan .g-input:focus { border-color:#287E3E; outline:2px solid #287E3E33; }
-#modalFormPengadaan .btn-primary, #modalEditPengadaan .btn-primary { background:#287E3E; border-radius:4px; min-height:40px; }
-</style>
 <div id="modalPO" class="fixed inset-0 modal-backdrop hidden items-center justify-center z-50 p-4 no-print">
-<div class="rounded-lg shadow-xl w-full max-w-5xl max-h-[92vh] overflow-y-auto p-5 space-y-4" style="background:#F6FBF2">
-  <div class="flex flex-wrap justify-between items-center gap-3">
-    <div><h3 class="text-2xl font-bold">Pesanan Pembelian (Purchase Order) <span id="poStatus" class="text-xs px-3 py-1 rounded-full text-white align-middle"></span></h3><p id="poInfo" class="text-xs text-gray-600"></p></div>
-    <div class="flex gap-2"><button type="button" class="btn-secondary" onclick="closeModal('modalPO')">Tutup</button><button type="button" id="poDraf" class="btn-secondary">Simpan Draf</button><button type="button" id="poTerbit" class="btn-primary"></button></div>
+<div class="bg-white rounded-xl shadow-xl w-full max-w-5xl flex flex-col max-h-[90vh]">
+  <div class="px-6 py-4 border-b border-gray-100 flex justify-between items-center bg-gray-50 rounded-t-xl">
+    <div><h3 class="text-lg font-medium text-gray-800">Pesanan Pembelian (Purchase Order) <span id="poStatus" class="text-xs px-3 py-1 rounded-full text-white align-middle"></span></h3><p id="poInfo" class="text-xs text-gray-500"></p></div>
+    <button type="button" onclick="closeModal('modalPO')" class="text-gray-400 hover:text-gray-600 transition p-1" aria-label="Tutup"><span class="material-symbols-outlined">close</span></button>
   </div>
-  <div class="bg-white border rounded-lg p-4 grid grid-cols-1 md:grid-cols-2 gap-3">
+  <div class="p-6 md:p-8 overflow-y-auto space-y-6">
+  <section class="border border-gray-200 rounded-xl"><div class="px-5 py-3 bg-gray-50 border-b border-gray-200 rounded-t-xl flex items-center gap-2"><span class="material-symbols-outlined text-blue-600 text-[20px]">local_shipping</span><h4 class="text-sm font-semibold text-gray-800">Detail Vendor &amp; Pengiriman</h4></div><div class="p-5 grid grid-cols-1 md:grid-cols-2 gap-6">
     <label class="g-label">Vendor / Pemasok *<select id="poVendor" class="g-input"></select></label>
     <label class="g-label">Gudang Tujuan Pengiriman *<select id="poPenerima" class="g-input"></select></label>
     <label class="g-label">Termin Pembayaran *<select id="poTermin" class="g-input"><option>NET 30 Hari setelah faktur</option><option>NET 14 Hari</option><option>Bayar saat terima (COD)</option><option>DP 50% + Pelunasan 50%</option></select></label>
     <label class="g-label">Estimasi Tiba (ETA) *<input type="date" id="poEta" class="g-input"></label>
     <label class="g-label">No. Penawaran Vendor<input id="poTawar" class="g-input"></label>
     <label class="g-label">Incoterms / Pengiriman<select id="poKirim" class="g-input"><option>Franco Gudang (Diantar Vendor)</option><option>Ambil Sendiri di Gudang Vendor</option><option>Ekspedisi Pihak Ketiga</option></select></label>
-  </div>
-  <div class="bg-white border rounded-lg p-4 overflow-x-auto"><h4 class="font-semibold mb-2">Rincian Barang &amp; Harga (Untuk PO)</h4>
-    <table class="w-full text-sm text-left"><thead><tr class="border-b"><th class="p-2">Nama Barang</th><th class="p-2">Qty</th><th class="p-2">Satuan</th><th class="p-2">Harga Satuan</th><th class="p-2">PPN %</th><th class="p-2">PPh %</th><th class="p-2 text-right">DPP</th></tr></thead><tbody id="poItems"></tbody></table></div>
-  <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-    <label class="g-label bg-white border rounded-lg p-4">Syarat &amp; Ketentuan untuk Vendor<textarea id="poSyarat" class="g-input" rows="4"></textarea></label>
-    <div id="poRingkas" class="bg-white border rounded-lg p-4 text-sm"></div>
+  </div></section>
+  <section class="border border-gray-200 rounded-xl"><div class="px-5 py-3 bg-gray-50 border-b border-gray-200 rounded-t-xl flex items-center gap-2"><span class="material-symbols-outlined text-blue-600 text-[20px]">inventory_2</span><h4 class="text-sm font-semibold text-gray-800">Rincian Barang &amp; Harga (Untuk PO)</h4></div><div class="p-5 overflow-x-auto">
+    <table class="w-full text-sm text-left"><thead><tr class="border-b"><th class="p-2">Nama Barang</th><th class="p-2">Qty</th><th class="p-2">Satuan</th><th class="p-2">Harga Satuan</th><th class="p-2">PPN %</th><th class="p-2">PPh %</th><th class="p-2 text-right">DPP</th></tr></thead><tbody id="poItems"></tbody></table></div></section>
+  <section class="border border-gray-200 rounded-xl"><div class="px-5 py-3 bg-gray-50 border-b border-gray-200 rounded-t-xl flex items-center gap-2"><span class="material-symbols-outlined text-blue-600 text-[20px]">receipt_long</span><h4 class="text-sm font-semibold text-gray-800">Syarat &amp; Ringkasan Pesanan</h4></div><div class="p-5 grid grid-cols-1 md:grid-cols-2 gap-6">
+    <label class="g-label">Syarat &amp; Ketentuan untuk Vendor<textarea id="poSyarat" class="g-input" rows="4"></textarea></label>
+    <div id="poRingkas" class="text-sm"></div>
+  </div></section>
+  <div class="pt-4 border-t border-gray-100 flex flex-wrap justify-end gap-3"><button type="button" class="btn-secondary" onclick="closeModal('modalPO')">Batal</button><button type="button" id="poDraf" class="btn-secondary">Simpan Draf</button><button type="button" id="poTerbit" class="btn-primary"></button></div>
   </div>
 </div></div>
 <script>
@@ -12390,6 +12422,25 @@ ${baris}
   $('poItems').addEventListener('input', e => { const d = e.target.dataset; if (d.f && !kunci()) { items[d.i][d.f] = e.target.value; hitung(); } });
   $('poDraf').addEventListener('click', () => simpan('Draf'));
   $('poTerbit').addEventListener('click', () => kunci() ? cetak() : simpan('Terbit'));
+})();
+</script>
+<script>
+(function () {
+  const kepala = (ikon, judul) => '<div class="px-5 py-3 bg-gray-50 border-b border-gray-200 rounded-t-xl flex items-center gap-2"><span class="material-symbols-outlined text-blue-600 text-[20px]">' + ikon + '</span><h4 class="text-sm font-semibold text-gray-800">' + judul + '</h4></div>';
+  function bungkus(daftar, ikon, judul) {
+    const bagian = document.createElement('section');
+    bagian.className = 'border border-gray-200 rounded-xl';
+    bagian.innerHTML = kepala(ikon, judul) + '<div class="p-5 space-y-6"></div>';
+    daftar[0].before(bagian);
+    daftar.forEach(el => bagian.lastElementChild.appendChild(el));
+  }
+  ['modalFormPengadaan', 'modalEditPengadaan'].forEach(id => {
+    const form = document.querySelector('#' + id + ' form');
+    const isi = form ? Array.from(form.children).filter(el => el.tagName === 'DIV') : [];
+    if (isi.length < 3) return; // pengaju, (jenis), rincian, tombol
+    bungkus(isi.slice(0, -2), 'badge', 'Informasi Pengajuan');
+    bungkus([isi[isi.length - 2]], 'inventory_2', 'Rincian Barang &amp; Harga');
+  });
 })();
 </script>
 <style id="mobile-ui">
