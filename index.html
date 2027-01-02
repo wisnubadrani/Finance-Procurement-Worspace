@@ -12444,6 +12444,125 @@ ${baris}
   });
 })();
 </script>
+<script>
+(function () {
+  const nav = document.getElementById('navDashboard');
+  nav.insertAdjacentHTML('beforebegin', '<a href="#" id="navRingkas" class="flex items-center gap-3 px-4 py-3 rounded-r-full text-white/90 hover:bg-white/10 font-medium"><span class="material-symbols-outlined">space_dashboard</span> Dashboard</a>');
+  document.querySelector('main').insertAdjacentHTML('beforeend', '<div id="ringkasView" class="hidden space-y-4"></div>');
+  const menu = document.getElementById('navRingkas'), view = document.getElementById('ringkasView');
+  const $ = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+  const rp = v => saldoHidden ? 'Rp ••••••' : formatRupiah(Math.round(v));
+  const itemsOf = r => { try { const x = JSON.parse(r[2]); return Array.isArray(x) ? x : []; } catch (e) { return []; } };
+  const up = v => String(v || '').trim().toUpperCase();
+  const boleh = () => currentUser && currentUser.role !== 'ADMIN_GUDANG';
+  function hitung() {
+    const bayar = canView('dashboardView'), pgd = canView('pengadaanView'), prj = canView('proyekView');
+    const now = new Date(), thn = String(now.getFullYear());
+    const bln = [];
+    for (let i = 11; i >= 0; i--) { const d = new Date(now.getFullYear(), now.getMonth() - i, 1); bln.push(d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0')); }
+    const kini = bln[11];
+    const tren = {}; bln.forEach(b => tren[b] = [0, 0, 0]);
+    const sum = [0, 1, 2].map(() => ({ bln: 0, thn: 0, n: 0 }));
+    const dept = {}, vendor = {}, tertahan = [], aktif = new Set();
+    const tambah = (o, k, v) => { if (k && v) o[k] = (o[k] || 0) + v; };
+    const umur = t => { const d = new Date(t); return t && !isNaN(d) ? Math.max(0, Math.floor((now - d) / 86400000)) : null; };
+    const catat = (i, bulan, nilai) => { if (bulan === kini) sum[i].bln += nilai; if (bulan.slice(0, 4) === thn) { sum[i].thn += nilai; sum[i].n++; } };
+    const aj = {}, pg = { Draft: 0, Proses: 0, Kirim: 0, Selesai: 0 }, pr = { draft: 0, telat: 0, jalan: 0 };
+    let lama = 0, nLama = 0;
+    if (bayar) (globalMasterData.dataAjuan || []).forEach(r => {
+      const st = r[10];
+      if (st === 'Draft Ajuan' || st === 'Batal') return;
+      aktif.add(up(r[0])); aj[st] = (aj[st] || 0) + 1;
+      const bulan = getAjuanMonthKey(r), n = Number(r[7]) || 0;
+      catat(0, bulan, n);
+      if (tren[bulan]) tren[bulan][0] += n;
+      if (bulan.slice(0, 4) === thn) tambah(dept, r[3], n);
+      if (st !== 'Selesai') tertahan.push(['Pembayaran', r[0], payStatusLabel(st), umur(r[2])]);
+      else if (parseFloat(r[19]) >= 0) { lama += parseFloat(r[19]); nLama++; }
+    });
+    if (pgd) (globalMasterData.dataPengadaan || []).forEach(r => {
+      const st = pengStatusLabel(r[6]);
+      if (/batal|tolak/i.test(r[6])) return;
+      pg[st] = (pg[st] || 0) + 1;
+      const ids = String(r[7] || '').split(/[,;\s]+/).map(up);
+      itemsOf(r).forEach(it => {
+        const bulan = String(it.tglRequest || '').slice(0, 7), n = calcItemTotal(it).total;
+        catat(1, bulan, n);
+        // sudah masuk Pembayaran: jangan dihitung dua kali
+        if (it.idReimburse ? aktif.has(up(it.idReimburse)) : ids.some(x => aktif.has(x))) return;
+        if (tren[bulan]) tren[bulan][1] += n;
+        if (bulan.slice(0, 4) === thn) { tambah(dept, it.departemen, n); tambah(vendor, it.namaVendor, n); }
+      });
+      if (st !== 'Selesai') tertahan.push(['Pengadaan', r[0], st, umur(r[13])]);
+    });
+    if (prj) (globalMasterData.dataProyek || []).forEach(r => {
+      const selesai = r[5] === 'Diproses Pembayaran';
+      if (!selesai) {
+        if (proyekStatusLabel(r[5]) === 'Draft') pr.draft++; else pr.jalan++;
+        if (r[3] && new Date(r[3]) < new Date(now.toDateString())) pr.telat++;
+        tertahan.push(['Proyek', r[0], proyekStatusLabel(r[5]), umur(r[2])]);
+        return;
+      }
+      let j = {};
+      try { j = JSON.parse(r[6]) || {}; } catch (e) { }
+      const p = j.penetapan || {}, s = (j.summary || {})[p.vendor], n = Number(s ? s.total : r[19]) || 0;
+      const bulan = String(r[8] || r[2] || '').slice(0, 7);
+      catat(2, bulan, n);
+      if (getProyekAjuanIds(r).some(x => aktif.has(up(x)))) return;
+      if (tren[bulan]) tren[bulan][2] += n;
+      if (bulan.slice(0, 4) === thn) { tambah(dept, r[4], n); tambah(vendor, p.vendor, n); }
+    });
+    return { bayar, pgd, prj, thn, bln, tren, sum, dept, vendor, tertahan, aj, pg, pr, rata: nLama ? (lama / nLama).toFixed(1).replace('.', ',') : '-' };
+  }
+  const kotak = (judul, isi) => '<div class="bg-white border border-gray-200 rounded-xl p-4"><h4 class="text-sm font-semibold text-gray-800 mb-3">' + judul + '</h4>' + isi + '</div>';
+  const grid = isi => '<div style="display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr))">' + isi + '</div>';
+  const warna = ['#15803d', '#2563eb', '#d97706'], nama = ['Pembayaran', 'Pengadaan', 'Proyek'];
+  function render() {
+    const d = hitung(), ada = [d.bayar, d.pgd, d.prj];
+    const tugas = [];
+    if (d.bayar) [['Menunggu Cek', 'Ajuan perlu dicek'], ['Return', 'Ajuan dikembalikan'], ['Menunggu TTD', 'Menunggu approval'], ['Proses OA', 'Menunggu ajuan OA'], ['Menunggu Pembayaran', 'Proses HQ']].forEach(x => tugas.push([x[1], d.aj[x[0]] || 0, 'aj', x[0]]));
+    if (d.pgd) tugas.push(['Pengadaan draft', d.pg.Draft, 'pg', 'Draft Pengadaan'], ['Pengadaan belum dikirim', d.pg.Proses, 'pg', 'Ajuan Sudah Diproses']);
+    if (d.prj) tugas.push(['Proyek belum ada pemenang', d.pr.draft, 'pr', ''], ['Proyek lewat target', d.pr.telat, 'pr', '']);
+    const perlu = tugas.filter(t => t[1]).map(t => '<button type="button" data-buka="' + t[2] + '" data-st="' + t[3] + '" class="text-left border border-amber-200 bg-amber-50 rounded-lg p-3"><b class="block text-2xl text-amber-800">' + t[1] + '</b><span class="text-xs text-gray-700">' + t[0] + '</span></button>').join('');
+    const ket = [d.sum[0].n + ' ajuan · rata-rata selesai ' + d.rata + ' hari', d.sum[1].n + ' item · ' + d.pg.Selesai + ' pengadaan selesai', d.sum[2].n + ' proyek dibayar · ' + d.pr.jalan + ' berjalan'];
+    const kartu = d.sum.map((s, i) => ada[i] ? kotak(nama[i] + ' · bulan ini', '<b class="block text-2xl" style="color:' + warna[i] + '">' + rp(s.bln) + '</b><p class="text-sm mt-1">Tahun ' + d.thn + ': <b>' + rp(s.thn) + '</b></p><p class="text-xs text-gray-500">' + ket[i] + '</p>') : '').join('');
+    const maks = Math.max(1, ...d.bln.map(b => d.tren[b].reduce((a, c) => a + c, 0)));
+    const grafik = '<div style="display:flex;align-items:flex-end;gap:4px;height:160px">' + d.bln.map(b => '<div style="flex:1;display:flex;flex-direction:column-reverse;height:100%" title="' + b + ': ' + rp(d.tren[b].reduce((a, c) => a + c, 0)) + '">' + d.tren[b].map((v, i) => '<div style="height:' + (v / maks * 100) + '%;background:' + warna[i] + '"></div>').join('') + '</div>').join('') + '</div><div style="display:flex;gap:4px" class="text-gray-500">' + d.bln.map(b => '<span style="flex:1;text-align:center;font-size:10px">' + b.slice(5) + '</span>').join('') + '</div><div class="flex flex-wrap gap-4 mt-2 text-xs">' + nama.map((n, i) => ada[i] ? '<span><i style="display:inline-block;width:10px;height:10px;background:' + warna[i] + '"></i> ' + n + '</span>' : '').join('') + '</div><p class="text-xs text-gray-500 mt-1">Pengadaan dan proyek yang sudah tertaut ke ajuan dihitung sebagai Pembayaran.</p>';
+    const batang = o => { const a = Object.entries(o).sort((x, y) => y[1] - x[1]).slice(0, 5); return a.map(([k, v]) => '<div class="mb-2 text-xs"><div class="flex justify-between gap-2"><span>' + $(k) + '</span><b>' + rp(v) + '</b></div><div class="bg-gray-100 rounded" style="height:6px"><div class="rounded" style="height:6px;background:#15803d;width:' + (v / a[0][1] * 100) + '%"></div></div></div>').join('') || '<p class="text-xs text-gray-500">Belum ada data.</p>'; };
+    const tua = d.tertahan.filter(x => x[3] !== null).sort((a, b) => b[3] - a[3]).slice(0, 5).map(x => '<div class="flex justify-between gap-2 py-2 border-b border-gray-100 text-xs"><span><b>' + $(x[1]) + '</b><br>' + x[0] + ' · ' + $(x[2]) + '</span><b class="text-red-600">' + x[3] + ' hari</b></div>').join('') || '<p class="text-xs text-gray-500">Tidak ada.</p>';
+    view.innerHTML = '<h2 class="text-2xl text-gray-800">Dashboard</h2>' +
+      kotak('Perlu Tindakan', perlu ? '<div style="display:grid;gap:8px;grid-template-columns:repeat(auto-fill,minmax(140px,1fr))">' + perlu + '</div>' : '<p class="text-sm text-gray-500">Tidak ada yang perlu ditindaklanjuti.</p>') +
+      grid(kartu) + kotak('Tren Pengeluaran 12 Bulan', grafik) +
+      grid(kotak('Per Departemen (' + d.thn + ')', batang(d.dept)) + (d.pgd ? kotak('5 Vendor Terbesar (' + d.thn + ')', batang(d.vendor)) : '') + kotak('Paling Lama Belum Selesai', tua));
+  }
+  const dasar = window.showView;
+  window.showView = function () { view.classList.add('hidden'); menu.classList.remove('bg-white'); menu.style.color = ''; return dasar.apply(this, arguments); };
+  function buka() {
+    if (!boleh()) return;
+    const awal = canView('dashboardView') ? 'dashboardView' : 'pengadaanView';
+    showView(awal);
+    document.getElementById(awal).classList.add('hidden');
+    nav.classList.remove('bg-white', 'text-[#008036]', 'shadow-sm');
+    nav.classList.add('text-white/90');
+    menu.classList.add('bg-white'); menu.style.color = '#008036';
+    view.classList.remove('hidden');
+    render();
+  }
+  menu.addEventListener('click', e => { e.preventDefault(); buka(); });
+  view.addEventListener('click', e => {
+    const b = e.target.closest('[data-buka]');
+    if (!b) return;
+    const st = b.dataset.st;
+    if (b.dataset.buka === 'aj') { showView('dashboardView'); const s = document.getElementById('filterAjuanStatus'); if (s) s.value = st; setFilter('ALL', true); }
+    else if (b.dataset.buka === 'pg') { showView('pengadaanView'); filterPengadaanCard(st); }
+    else showView('proyekView');
+  });
+  const muat = window.applyLoadedData;
+  window.applyLoadedData = function () { const r = muat.apply(this, arguments); if (!view.classList.contains('hidden')) render(); return r; };
+  const masuk = window.onAuthenticated;
+  window.onAuthenticated = function () { const r = masuk.apply(this, arguments); menu.style.display = boleh() ? '' : 'none'; buka(); return r; };
+})();
+</script>
 <style id="mobile-ui">
 @media screen and (max-width: 768px) {
   body.h-screen { height: 100dvh; }
